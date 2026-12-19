@@ -39,6 +39,18 @@ class WordReadings(private val context: Context) {
         return syllables.joinToString(" ")
     }
 
+    /**
+     * Whether [word] could be what [typed] holds so far: one syllable typed per character at
+     * most, each the start of a reading of its character (ㄓ for 支, ㄐㄧ for 幾).
+     */
+    fun begins(word: String, typed: List<String>): Boolean {
+        if (typed.isEmpty() || typed.size > word.length || table.isEmpty()) return false
+        return typed.indices.all { i ->
+            val marks = typed[i].filterNot { it in TONES || it == FIRST_TONE }
+            table[word[i].toString()].orEmpty().any { it.startsWith(marks) }
+        }
+    }
+
     // Every mark typed for a syllable is in it, the tone too when one was typed.
     private fun agrees(reading: List<String>, typed: List<String>): Boolean =
         reading.size == typed.size && reading.indices.all { i ->

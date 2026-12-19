@@ -263,7 +263,9 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             dispatch(ImeAction.UpdateBufferViews)
             return
         }
-        val offered = currentLiveCandidates().firstOrNull()
+        // what is worked out now, or else what the strip shows: the word the user sees first
+        val shown = uiState.liveCandidates.firstOrNull()
+        val offered = (currentLiveCandidates().firstOrNull() ?: shown)
             ?.takeIf { chewing.bopomofoStringStatic().isNotEmpty() }
         // Bopomofo still unfinished, with no word offered for it (after Space or a word picked by
         // hand, say): finish it as Space would, or the comma key would be typed into it as a ㄝ.
@@ -281,6 +283,14 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
                 remember = false,
             )
             question -> onLiveCandidateSelected(ImeAction.LiveCandidateSelected(pending + FULL_WIDTH_QUESTION), remember = false)
+            // Bopomofo that Space could not finish is dropped rather than have the comma typed
+            // into it as a ㄝ: what is converted goes in with the comma.
+            chewing.bopomofoStringStatic().isNotEmpty() ->
+                onLiveCandidateSelected(ImeAction.LiveCandidateSelected(pending + FULL_WIDTH_COMMA), remember = false)
+            // Nothing being typed, after a word picked from the strip say: libchewing may still
+            // read the key as a ㄝ, so the comma goes straight into the text field.
+            pending.isEmpty() ->
+                onLiveCandidateSelected(ImeAction.LiveCandidateSelected(FULL_WIDTH_COMMA), remember = false)
             else -> {
                 ChewingUtil.handleShiftComma()
                 dispatch(ImeAction.UpdateBufferViews)
@@ -341,7 +351,12 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     }
 
     // what the Bopomofo being typed would turn into, offered without pressing Space
-    private val liveCandidates by lazy { LiveCandidates(applicationInfo.dataDir, this) }
+    private val liveCandidates by lazy {
+        LiveCandidates(applicationInfo.dataDir, this).also {
+            it.following = ::followingWords
+            it.wordsAfter = { before -> nextWords.after(before, NextWords.ALL) }
+        }
+    }
 
     // nothing typed in a password field, or one that asks not to be learned from, is remembered
     private fun mayRememberTyping(): Boolean {
@@ -370,6 +385,13 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     // Offered after Chinese text this keyboard put in, until the user moves elsewhere.
     private var nextWordsArmed = false
     private val nextWords by lazy { NextWords(this).also { it.load() } }
+
+    // what may follow the text before the cursor, for the strip to put first when it is typed
+    private fun followingWords(): List<String> {
+        if (uiState.inPasswordField) return emptyList()
+        val before = currentInputConnection?.getTextBeforeCursor(NextWords.MAX_WORD, 0) ?: return emptyList()
+        return nextWords.after(before, NextWords.ALL)
+    }
 
     private fun offeredNextWords(): List<String> {
         if (uiState.inPasswordField) return emptyList()

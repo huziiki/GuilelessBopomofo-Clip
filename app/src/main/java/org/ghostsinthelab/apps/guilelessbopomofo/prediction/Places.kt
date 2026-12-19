@@ -9,10 +9,11 @@ import android.util.Log
 import java.io.IOException
 
 /**
- * Taiwan's counties, cities, townships and districts, found by one key per character: the
- * first Bopomofo mark of each (ㄐㄧㄕ is 嘉義市). From assets/places.tsv (places/make.py).
+ * Words found by one key per character, the first Bopomofo mark of each: Taiwan's place names
+ * (ㄐㄧㄕ is 嘉義市, assets/places.tsv from places/make.py) and common words (ㄒㄨ is 希望,
+ * assets/abbreviations.tsv from abbreviations/make.py).
  */
-class Places(private val context: Context) {
+class Places(private val context: Context, private val asset: String = PLACES) {
     private val table: Map<String, List<String>> by lazy { load() }
 
     /** The places whose characters begin with [marks], one mark each; tones are passed over. */
@@ -23,21 +24,22 @@ class Places(private val context: Context) {
     }
 
     private fun load(): Map<String, List<String>> = try {
-        context.assets.open(ASSET).bufferedReader().useLines { lines ->
+        context.assets.open(asset).bufferedReader().useLines { lines ->
             lines.mapNotNull { line ->
                 val tab = line.indexOf('\t')
                 if (tab <= 0) null else line.substring(0, tab) to line.substring(tab + 1).split(' ')
             }.toMap()
         }
     } catch (e: IOException) {
-        Log.w(TAG, "No place names", e)
+        Log.w(TAG, "No $asset", e)
         emptyMap()
     }
 
-    private companion object {
-        const val ASSET = "places.tsv"
-        const val TAG = "Places"
-        const val MIN_LENGTH = 2
-        const val TONES = "ˊˇˋ˙ˉ "
+    companion object {
+        const val PLACES = "places.tsv"
+        const val WORDS = "abbreviations.tsv"
+        private const val TAG = "Places"
+        private const val MIN_LENGTH = 2
+        private const val TONES = "ˊˇˋ˙ˉ "
     }
 }

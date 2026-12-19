@@ -3,7 +3,7 @@ libchewing's bigram language model. One line per word: word<TAB>next1 next2 ..."
 import sys, collections
 SRC = "app/src/main/cpp/libs/libchewing/data/dict/chewing_v4/static_lm.arpa"
 OUT = "app/src/main/assets/next_words.tsv"
-PER_WORD = 12
+PER_WORD = 30
 MIN_LOGPROB = -2.6          # rarer pairs than this are no help
 SKIP = set("的了是在與及和等或而之也就都把被對從向於並且但")  # glue words: not worth offering
 follow = collections.defaultdict(list)

@@ -52,7 +52,14 @@ class LiveCandidates(private val dataPath: String, context: Context) {
         val shapeMode: Int,
         val engine: Int,
         val remembered: List<String>,
+        val following: List<String>,
     )
+
+    /** The words that may follow what is already in the text field; asked on the main thread. */
+    var following: () -> List<String> = { emptyList() }
+
+    /** The words that often follow the given text; asked on the worker. */
+    var wordsAfter: (CharSequence) -> List<String> = { emptyList() }
 
     // the keys libchewing was given since its buffers were last empty
     private val keys = StringBuilder()
@@ -84,6 +91,7 @@ class LiveCandidates(private val dataPath: String, context: Context) {
 
     private val readings = WordReadings(context)
     private val places = Places(context)
+    private val abbreviations = Places(context, Places.WORDS)
 
     /**
      * The full Bopomofo of [text], picked for the keys typed so far; null when it cannot be
@@ -137,7 +145,7 @@ class LiveCandidates(private val dataPath: String, context: Context) {
         val typed = keys.toString()
         return Request(
             typed, preEdit.codePointCount(), bopomofo, main.getKBType(), main.getChiEngMode(),
-            main.getShapeMode(), main.configGetInt(OPTION_ENGINE), recall(typed),
+            main.getShapeMode(), main.configGetInt(OPTION_ENGINE), recall(typed), following(),
         )
     }
 
@@ -189,21 +197,41 @@ class LiveCandidates(private val dataPath: String, context: Context) {
             }
             // every mark typed, one per character when typed by initials: for place names
             val marks = ctx.phoneSeqBopomofo() + request.bopomofo
+            // what is typed, syllable by syllable, for the words that follow the text field's
+            val syllables = ctx.phoneSeqBopomofo().split(' ').filter { it.isNotEmpty() } +
+                listOf(request.bopomofo).filter { it.isNotEmpty() }
+            val followingTyped = request.following.filter { readings.begins(it, syllables) }
             if (request.bopomofo.isNotEmpty()) ctx.handleSpace()
             val sentence = ctx.bufferStringStatic()
-            if (sentence.isEmpty()) return deliver(emptyList())
+            // one key per character, which libchewing may have read as fewer syllables
+            val abbreviated = abbreviations.forMarks(marks)
+            if (sentence.isEmpty()) return deliver((request.remembered + followingTyped + places.forMarks(marks) + abbreviated).distinct())
+            // the head of the sentence, then a word that often follows it, typed by the last
+            // syllables: ㄐㄧˇ then ㄓ is 幾支 though libchewing reads 幾知
+            val headThenFollowing = if (sentence.length == syllables.size) buildList {
+                for (n in 1..minOf(2, syllables.size - 1)) {
+                    val head = sentence.dropLast(n)
+                    val tail = syllables.takeLast(n)
+                    wordsAfter(head).filter { it.length >= n && readings.begins(it, tail) && it.length == n }
+                        .forEach { add(head + it) }
+                }
+            } else emptyList()
             val quick = buildList {
                 // what the user picked before for these very keys comes first
                 addAll(request.remembered)
+                addAll(headThenFollowing.take(3))
+                // a word that often follows the text before, typed so far: 幾 then ㄓ is 支
+                addAll(followingTyped)
                 addAll(places.forMarks(marks))
                 add(sentence)
+                addAll(abbreviated.take(ABBREVIATED_UP_FRONT))
                 lastPhraseCandidates(ctx).forEach { candidate ->
                     if (candidate.length <= sentence.length) add(sentence.dropLast(candidate.length) + candidate)
                 }
             }
             // then other words for the phrases further in, the rest of the sentence kept: one
             // answer for it all, as every answer redraws the strip
-            deliver((quick + innerPhraseVariants(ctx, sentence)).distinct().take(MAX_OFFERED))
+            deliver((quick + innerPhraseVariants(ctx, sentence) + abbreviated).distinct().take(MAX_OFFERED))
         } catch (e: Exception) {
             Log.w(TAG, "Live candidates unavailable", e)
             deliver(emptyList())
@@ -323,6 +351,7 @@ class LiveCandidates(private val dataPath: String, context: Context) {
         const val MAX_REMEMBERED_KEYS = 40
         const val MAX_REMEMBERED_ENTRIES = 5000
         // as many as the strip's three rows show: drawing more holds up every key
+        private const val ABBREVIATED_UP_FRONT = 3
         const val MAX_OFFERED = 24
         const val CANDIDATES_PER_PAGE = 10
         const val OPTION_ENGINE = "chewing.conversion_engine"

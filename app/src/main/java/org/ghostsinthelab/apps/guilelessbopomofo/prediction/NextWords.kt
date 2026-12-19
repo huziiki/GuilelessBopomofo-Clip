@@ -35,11 +35,11 @@ class NextWords(private val context: Context) {
      * What may follow the end of [before]: what the user put after it before first, then what
      * the language model has, for the longest word it ends with that is known.
      */
-    fun after(before: CharSequence): List<String> {
+    fun after(before: CharSequence, limit: Int = MAX_OFFERED): List<String> {
         val words = hanTail(before.toString())
         val learned = words.flatMap { recall(it) }
         val known = words.firstNotNullOfOrNull { table[it] }.orEmpty()
-        return (learned + known).distinct().take(MAX_OFFERED)
+        return (learned + known).distinct().take(limit)
     }
 
     /** [text] was put in right after [before]: offer it first after the same word next time. */
@@ -94,6 +94,7 @@ class NextWords(private val context: Context) {
 
     companion object {
         const val MAX_WORD = 5
+        const val ALL = Int.MAX_VALUE
         private const val MIN_WORD = 2
         private const val MAX_OFFERED = 24
         private const val MAX_LEARNED_LENGTH = 8
