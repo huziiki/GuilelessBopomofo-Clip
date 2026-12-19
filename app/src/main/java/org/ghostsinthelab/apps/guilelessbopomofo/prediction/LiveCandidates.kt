@@ -83,6 +83,7 @@ class LiveCandidates(private val dataPath: String, context: Context) {
     }
 
     private val readings = WordReadings(context)
+    private val places = Places(context)
 
     /**
      * The full Bopomofo of [text], picked for the keys typed so far; null when it cannot be
@@ -186,12 +187,15 @@ class LiveCandidates(private val dataPath: String, context: Context) {
             ) {
                 return deliver(emptyList())
             }
+            // every mark typed, one per character when typed by initials: for place names
+            val marks = ctx.phoneSeqBopomofo() + request.bopomofo
             if (request.bopomofo.isNotEmpty()) ctx.handleSpace()
             val sentence = ctx.bufferStringStatic()
             if (sentence.isEmpty()) return deliver(emptyList())
             val quick = buildList {
                 // what the user picked before for these very keys comes first
                 addAll(request.remembered)
+                addAll(places.forMarks(marks))
                 add(sentence)
                 lastPhraseCandidates(ctx).forEach { candidate ->
                     if (candidate.length <= sentence.length) add(sentence.dropLast(candidate.length) + candidate)

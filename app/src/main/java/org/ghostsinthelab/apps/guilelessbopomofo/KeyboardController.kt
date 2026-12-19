@@ -196,8 +196,11 @@ class KeyboardController(
         uiState.keyHeightDp = sharedPreferences.getInt(
             USER_KEY_BUTTON_HEIGHT, GuilelessDimens.KeyMinHeightDefault.value.toInt()
         ).coerceIn(GuilelessDimens.KeyHeightRangeDp)
-        uiState.imeSwitchEnabled = sharedPreferences.getBoolean(USER_ENABLE_IME_SWITCH, false)
+        uiState.imeSwitchEnabled = true // the settings key is always there
         uiState.outlineKeys = sharedPreferences.getBoolean(USER_OUTLINE_KEYS, false)
+        uiState.liveCandidateTextScale = sharedPreferences.getInt(
+            GuilelessBopomofoEnv.USER_LIVE_CANDIDATE_TEXT_PERCENT, GuilelessBopomofoEnv.DEFAULT_LIVE_CANDIDATE_TEXT_PERCENT
+        ).coerceIn(GuilelessBopomofoEnv.LIVE_CANDIDATE_TEXT_PERCENT_RANGE) / PERCENT
     }
 
     private fun switchToAlphanumericalLayout() {
@@ -344,7 +347,8 @@ class KeyboardController(
 
     companion object {
         // The preferences every key is drawn with; a change shows at once, whichever panel is up.
-        private val KEY_PREFERENCES = setOf(USER_KEY_BUTTON_HEIGHT, USER_ENABLE_IME_SWITCH, USER_OUTLINE_KEYS)
+        private val KEY_PREFERENCES = setOf(USER_KEY_BUTTON_HEIGHT, USER_ENABLE_IME_SWITCH, USER_OUTLINE_KEYS, GuilelessBopomofoEnv.USER_LIVE_CANDIDATE_TEXT_PERCENT)
+        private const val PERCENT = 100f
 
         // The preferences the keyboards are built from; a change to any means switching again.
         // Those in KEY_PREFERENCES need no switch, and are applied before this is looked at.

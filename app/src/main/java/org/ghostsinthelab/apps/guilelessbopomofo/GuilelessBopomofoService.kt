@@ -18,6 +18,10 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo
 
+import org.ghostsinthelab.apps.guilelessbopomofo.prediction.NextWords
+import android.content.Intent
+import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.EditKey
+import android.os.SystemClock
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
@@ -203,6 +207,36 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         refreshClips()
     }
 
+    private fun onToggleEditPanel() {
+        uiState.showEditPanel = !uiState.showEditPanel
+        uiState.editSelecting = false
+    }
+
+    private fun onEditKeyTapped(key: EditKey) {
+        val ic = currentInputConnection ?: return
+        // Whatever is still being typed goes into the field first, so the keys act on real text.
+        val chewing = ChewingBridge.chewing
+        if (chewing.bopomofoStringStatic().isNotEmpty()) chewing.handleSpace()
+        if (chewing.bufferLen() > 0) {
+            chewing.candClose()
+            chewing.commitPreeditBuf()
+            dispatch(ImeAction.UpdateBufferViews)
+        }
+        key.keyCode?.let { code ->
+            val meta = if (uiState.editSelecting && key.extendsSelection) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+            val now = SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+        }
+        key.contextMenuAction?.let { ic.performContextMenuAction(it) }
+        when (key) {
+            EditKey.SELECT -> uiState.editSelecting = !uiState.editSelecting
+            EditKey.SELECT_ALL -> uiState.editSelecting = true
+            EditKey.COPY, EditKey.CUT, EditKey.PASTE -> uiState.editSelecting = false
+            else -> Unit
+        }
+    }
+
     private fun onToggleClipboardPinnedFilter() {
         uiState.clipboardPinnedOnly = !uiState.clipboardPinnedOnly
         refreshClips()
@@ -258,7 +292,13 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     // keys typed, as a pick from the strip is, so the strip offers it whole next time.
     private fun rememberCommittedSentence() {
         if (!isChewingConnected || ChewingBridge.chewing.commitCheck() != 1) return
-        if (mayRememberTyping()) learn(ChewingBridge.chewing.commitString())
+        if (!mayRememberTyping()) return
+        val text = ChewingBridge.chewing.commitString()
+        learn(text)
+        // what came before it, now that it is in the field
+        currentInputConnection?.getTextBeforeCursor(text.length + NextWords.MAX_WORD, 0)
+            ?.takeIf { it.endsWith(text) }
+            ?.let { nextWords.learn(it.dropLast(text.length), text) }
     }
 
     // Words the user chose go first for the same keys next time, and, with their reading, into
@@ -317,7 +357,24 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             uiState.liveCandidates = emptyList()
             return
         }
+        val chewing = ChewingBridge.chewing
+        if (chewing.bufferStringStatic().isEmpty() && chewing.bopomofoStringStatic().isEmpty()) {
+            liveCandidates.clear()
+            uiState.liveCandidates = if (nextWordsArmed) offeredNextWords() else emptyList()
+            return
+        }
+        nextWordsArmed = true
         liveCandidates.computeAsync { uiState.liveCandidates = it }
+    }
+
+    // Offered after Chinese text this keyboard put in, until the user moves elsewhere.
+    private var nextWordsArmed = false
+    private val nextWords by lazy { NextWords(this).also { it.load() } }
+
+    private fun offeredNextWords(): List<String> {
+        if (uiState.inPasswordField) return emptyList()
+        val before = currentInputConnection?.getTextBeforeCursor(NextWords.MAX_WORD, 0) ?: return emptyList()
+        return nextWords.after(before)
     }
 
     // The candidates for what is typed now, the strip possibly not caught up yet.
@@ -329,10 +386,17 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     // The chosen words replace everything being typed: the buffers are emptied unlearned.
     private fun onLiveCandidateSelected(action: ImeAction.LiveCandidateSelected, remember: Boolean = true) {
+        // a word offered to follow what is already in the text field, with nothing typed for it
+        val nothingTyped = ChewingBridge.chewing.bufferStringStatic().isEmpty() && ChewingBridge.chewing.bopomofoStringStatic().isEmpty()
+        nextWordsArmed = true
+        // Learned while the keys and buffers are still there: the reading and the memory need them.
+        if (remember && !nothingTyped && mayRememberTyping()) learn(action.text)
+        if (mayRememberTyping()) {
+            currentInputConnection?.getTextBeforeCursor(NextWords.MAX_WORD, 0)?.let { nextWords.learn(it, action.text) }
+        }
         ChewingBridge.chewing.candClose()
         ChewingBridge.chewing.cleanBopomofoBuf()
         ChewingBridge.chewing.cleanPreeditBuf()
-        if (remember && mayRememberTyping()) learn(action.text)
         liveCandidates.clear()
         keyboardController.returnToMainLayout()
         currentInputConnection?.commitText(action.text, 1)
@@ -375,6 +439,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     }
 
     private fun handle(action: ImeAction) {
+        lastOwnActionAt = SystemClock.uptimeMillis()
         // Without libchewing the keyboard still draws itself, and the keys that can type
         // straight into the text field do; whatever needs libchewing is let go.
         if (action.needsLibchewing && !isChewingConnected) {
@@ -411,6 +476,11 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.DeleteLine -> onDeleteLine()
         is ImeAction.SwitchToVoiceInput -> onSwitchToVoiceInput()
         is ImeAction.ToggleClipboardPanel -> onToggleClipboardPanel()
+        is ImeAction.ToggleEditPanel -> onToggleEditPanel()
+        is ImeAction.OpenSettings -> startActivity(
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        )
+        is ImeAction.EditKeyTapped -> onEditKeyTapped(action.key)
         is ImeAction.ToggleClipboardPinnedFilter -> onToggleClipboardPinnedFilter()
         is ImeAction.PasteClip -> onPasteClip(action)
         is ImeAction.TogglePinClip -> clipRecorder.setPinned(action.clip, !action.clip.pinned)
@@ -420,6 +490,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     override val context: Context get() = this
 
     private val VOICE_SUBTYPE_MODE = "voice"
+    private val OWN_CHANGE_WINDOW_MS = 600L
     private val FULL_WIDTH_COMMA = "，"
     private val FULL_WIDTH_QUESTION = "？"
     private val TEXT_LOOKBACK = 100
@@ -520,6 +591,10 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lastOwnActionAt = SystemClock.uptimeMillis()
+        uiState.showEditPanel = false
+        nextWordsArmed = false
+        nextWords // starts reading the table, if not yet
         Log.d(logTag, "onStartInputView()")
 
         // detect if physical keyboard is presented
@@ -597,6 +672,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         textFieldTracker.onSelectionUpdated(newSelStart, newSelEnd)
+        mayShowEditPanelForTap(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart)
         // the selection moving while Shift is held, e.g. a Shift-click with a mouse, is no tap
         physicalKeyInput.onSelectionMoved()
         englishSuggestions.onSelectionUpdated(newSelStart, newSelEnd)
@@ -625,8 +701,24 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         }
     }
 
+    // When this keyboard last did anything: a selection change long after it was the user's own,
+    // tapping or long pressing in the text.
+    private var lastOwnActionAt = 0L
+
+    // The user tapped into the text or selected some of it: the editing keys come up.
+    private fun mayShowEditPanelForTap(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, composingStart: Int) {
+        if (uiState.showEditPanel || uiState.showClipboard) return
+        if (composingStart != -1) return
+        if (oldStart == newStart && oldEnd == newEnd) return
+        if (SystemClock.uptimeMillis() - lastOwnActionAt < OWN_CHANGE_WINDOW_MS) return
+        uiState.showEditPanel = true
+        uiState.editSelecting = newStart != newEnd
+        nextWordsArmed = false
+        uiState.liveCandidates = emptyList()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean =
-        physicalKeyInput.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
+        run { lastOwnActionAt = SystemClock.uptimeMillis(); physicalKeyInput.onKeyDown(keyCode, event) } || super.onKeyDown(keyCode, event)
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean =
         physicalKeyInput.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event)

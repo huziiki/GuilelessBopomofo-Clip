@@ -36,6 +36,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_HAPTI
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_KEY_BUTTON_HEIGHT
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_OUTLINE_KEYS
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_THEME_MODE
+import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoService
 import org.ghostsinthelab.apps.guilelessbopomofo.R
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.ThemeMode
@@ -104,6 +105,23 @@ fun UserInterfaceSettingsScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
             )
             SettingsCurrentValue(stringResource(R.string.key_button_height_setting, keyButtonHeight))
+        }
+
+        SettingsLabel(stringResource(R.string.live_candidate_text_size_label))
+        SettingsDescription(stringResource(R.string.live_candidate_text_size_description))
+        var liveCandidateTextPercent by rememberIntPreference(
+            GuilelessBopomofoEnv.USER_LIVE_CANDIDATE_TEXT_PERCENT, GuilelessBopomofoEnv.DEFAULT_LIVE_CANDIDATE_TEXT_PERCENT
+        )
+        val liveCandidateTextLabel = stringResource(R.string.live_candidate_text_size_label)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IntSliderPreference(
+                value = liveCandidateTextPercent,
+                range = GuilelessBopomofoEnv.LIVE_CANDIDATE_TEXT_PERCENT_RANGE,
+                onValueChange = { liveCandidateTextPercent = it },
+                label = liveCandidateTextLabel,
+                modifier = Modifier.weight(1f),
+            )
+            SettingsCurrentValue("$liveCandidateTextPercent%")
         }
 
         SettingsLabel(stringResource(R.string.accessibility_settings_label))

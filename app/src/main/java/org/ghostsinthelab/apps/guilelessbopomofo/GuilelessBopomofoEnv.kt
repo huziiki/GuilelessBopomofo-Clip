@@ -44,6 +44,10 @@ object GuilelessBopomofoEnv {
     const val USER_LEARN_FROM_TYPING : String = "user_learn_from_typing"
     const val USER_LEARN_NEW_WORDS : String = "user_learn_new_words"
     const val USER_OUTLINE_KEYS : String = "user_outline_keys"
+    /** How large the words offered while typing are drawn, in percent of the normal size. */
+    const val USER_LIVE_CANDIDATE_TEXT_PERCENT : String = "user_live_candidate_text_percent"
+    const val DEFAULT_LIVE_CANDIDATE_TEXT_PERCENT : Int = 150
+    val LIVE_CANDIDATE_TEXT_PERCENT_RANGE : IntRange = 100..250
     const val USER_PHRASE_CHOICE_REARWARD : String = "user_phrase_choice_rearward"
     const val USER_SPACE_CYCLES_CANDIDATES : String = "user_space_cycles_candidates"
     const val USER_THEME_MODE : String = "user_theme_mode"

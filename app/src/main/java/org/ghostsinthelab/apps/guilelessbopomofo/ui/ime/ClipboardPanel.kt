@@ -66,8 +66,15 @@ fun ClipboardBar(uiState: ImeUiState) {
                 Text(if (uiState.clipboardPinnedOnly) "只看釘選" else "全部紀錄")
             }
         }
-        TextButton(onClick = { host.dispatch(ImeAction.ToggleClipboardPanel) }) {
-            Text(if (uiState.showClipboard) "返回鍵盤" else "剪貼簿")
+        if (!uiState.showClipboard) {
+            TextButton(onClick = { host.dispatch(ImeAction.ToggleEditPanel) }) {
+                Text(if (uiState.showEditPanel) "返回鍵盤" else "✥ 編輯")
+            }
+        }
+        if (!uiState.showEditPanel) {
+            TextButton(onClick = { host.dispatch(ImeAction.ToggleClipboardPanel) }) {
+                Text(if (uiState.showClipboard) "返回鍵盤" else "剪貼簿")
+            }
         }
     }
 }

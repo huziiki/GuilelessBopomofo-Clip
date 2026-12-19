@@ -18,28 +18,22 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
-import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_ENABLE_DOUBLE_TOUCH_IME_SWITCH
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
-import org.ghostsinthelab.apps.guilelessbopomofo.utils.appSharedPreferences
 
-/** Shown only when the user turns it on, see `USER_ENABLE_IME_SWITCH`. */
+/** The settings key, in the place of the old switch-keyboard key. */
 object ImeSwitchFunctionKey : VirtualKey {
-    override val detectsDoubleTap: Boolean = true
     override val detectsLongPress: Boolean = true
 
     override fun onDown(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.NORMAL)
     }
 
+    // Tapped, it opens this keyboard's settings; held, the system's keyboard picker still comes up.
     override fun onTap(host: ImeHost) {
-        if (!switchesOnDoubleTap(host)) switchNextInputMethod(host)
-    }
-
-    override fun onDoubleTap(host: ImeHost) {
-        if (switchesOnDoubleTap(host)) switchNextInputMethod(host)
+        host.dispatch(ImeAction.OpenSettings)
     }
 
     override fun onLongPress(host: ImeHost) {
@@ -50,13 +44,6 @@ object ImeSwitchFunctionKey : VirtualKey {
     // Whichever gesture the user set, a click is the one way a service has to ask.
     override fun onAccessibilityClick(host: ImeHost) {
         onDown(host)
-        switchNextInputMethod(host)
-    }
-
-    private fun switchesOnDoubleTap(host: ImeHost): Boolean =
-        host.context.appSharedPreferences.getBoolean(USER_ENABLE_DOUBLE_TOUCH_IME_SWITCH, false)
-
-    private fun switchNextInputMethod(host: ImeHost) {
-        host.dispatch(ImeAction.SwitchToNextInputMethod)
+        host.dispatch(ImeAction.OpenSettings)
     }
 }

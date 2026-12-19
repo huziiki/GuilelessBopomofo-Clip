@@ -34,7 +34,7 @@ enum class FunctionKey(@param:DrawableRes val icon: Int, val style: KeyStyle, @p
     MODE_SWITCH_TO_ENGLISH(R.drawable.ic_keyboard_mode_switch_eng, KeyStyle.SPECIAL, R.string.key_switch_to_english),
     MODE_SWITCH_TO_BOPOMOFO(R.drawable.ic_keyboard_mode_switch_bopomofo, KeyStyle.SPECIAL, R.string.key_switch_to_bopomofo),
     SYMBOL(R.drawable.ic_keyboard_symbol_chooser_24, KeyStyle.SPECIAL, R.string.key_symbols),
-    IME_SWITCH(R.drawable.ic_keyboard_ime_switch_24, KeyStyle.SPECIAL, R.string.key_ime_switch),
+    IME_SWITCH(R.drawable.ic_keyboard_settings_24, KeyStyle.SPECIAL, R.string.key_open_settings),
     SPACE(R.drawable.ic_keyboard_space_24, KeyStyle.NORMAL, R.string.key_space),
     PUNCTUATION(R.drawable.guileless_bopomofo_keyboard_punctuation, KeyStyle.SPECIAL, R.string.key_punctuation),
     BACKSPACE(R.drawable.ic_keyboard_backspace_24, KeyStyle.SPECIAL, R.string.key_backspace),

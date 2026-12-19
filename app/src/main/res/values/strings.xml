@@ -234,4 +234,7 @@
     <string name="is_default_input_method">In use</string>
     <string name="is_not_default_input_method">Not in use</string>
     <string name="set_as_default_input_method">Set as default keyboard</string>
+    <string name="live_candidate_text_size_label">Size of the words offered while typing</string>
+    <string name="live_candidate_text_size_description">How large the words above the keys are drawn as you type.</string>
+    <string name="key_open_settings">Settings</string>
 </resources>

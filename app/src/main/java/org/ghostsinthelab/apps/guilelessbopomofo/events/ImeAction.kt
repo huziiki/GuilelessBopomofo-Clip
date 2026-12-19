@@ -106,10 +106,21 @@ sealed interface ImeAction {
         override val needsLibchewing: Boolean get() = false
     }
 
+    /** Open this keyboard's settings screen. */
+    data object OpenSettings : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+
     /** Show or hide the clipboard history in place of the keyboard. */
     data object ToggleClipboardPanel : ImeAction {
         override val needsLibchewing: Boolean get() = false
     }
+    /** Show or hide the text editing keys (cursor, select, copy, cut, paste) in place of the keyboard. */
+    data object ToggleEditPanel : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** One of the text editing keys was tapped. */
+    data class EditKeyTapped(val key: org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.EditKey) : ImeAction
     /** Show all saved entries, or only the pinned ones. */
     data object ToggleClipboardPinnedFilter : ImeAction {
         override val needsLibchewing: Boolean get() = false

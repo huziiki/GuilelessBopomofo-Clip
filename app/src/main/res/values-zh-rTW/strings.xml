@@ -235,4 +235,7 @@
     <string name="is_default_input_method">是</string>
     <string name="is_not_default_input_method">否</string>
     <string name="set_as_default_input_method">設為預設輸入法</string>
+    <string name="live_candidate_text_size_label">候選字大小</string>
+    <string name="live_candidate_text_size_description">打字時，按鍵上方候選詞的字有多大。</string>
+    <string name="key_open_settings">設定</string>
 </resources>

@@ -18,6 +18,9 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.ui.ime
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.material3.Text
 import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -59,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
 import org.ghostsinthelab.apps.guilelessbopomofo.R
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.SwipeDirection
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
@@ -119,7 +123,14 @@ private fun KeyFor(keySpec: KeySpec, uiState: ImeUiState, keyHeight: Dp, modifie
             val label = remember(keySpec) {
                 KeyLabels.forCharacterKey(resources.getResourceEntryName(keySpec.icon), keySpec.keyCode)
             }
-            KeyButton(key, KeyStyle.NORMAL, keySpec.icon, label, keyHeight, modifier)
+            val letter = keySpec.keyCode.removePrefix("KEYCODE_").singleOrNull()?.takeIf { uiState.layout == Layout.QWERTY && it in 'A'..'Z' }
+            if (letter != null) {
+                // English letters show in the case they type: small, capital while Shift is on.
+                val capital = uiState.shiftKeyState != ShiftKey.ShiftKeyState.RELEASED
+                LetterKeyButton(key, if (capital) letter else letter.lowercaseChar(), label, keyHeight, modifier)
+            } else {
+                KeyButton(key, KeyStyle.NORMAL, keySpec.icon, label, keyHeight, modifier)
+            }
         }
 
         is KeySpec.Function -> {
@@ -205,6 +216,21 @@ fun KeyButton(
         }
     }
 }
+
+@Composable
+private fun LetterKeyButton(key: VirtualKey, letter: Char, label: String, minHeight: Dp, modifier: Modifier) {
+    val (background, content) = keyColors(KeyStyle.NORMAL)
+    KeySurface(key, minHeight, background, modifier, label = label) {
+        Text(
+            text = letter.toString(),
+            color = content,
+            fontSize = LetterKeyTextSize,
+            fontFamily = FontFamily.Serif,
+        )
+    }
+}
+
+private val LetterKeyTextSize = 26.sp
 
 private val MarkerDotSize = 4.dp
 private val MarkerBarWidth = 14.dp

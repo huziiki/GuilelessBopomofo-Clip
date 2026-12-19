@@ -134,16 +134,18 @@ fun ImeRoot(uiState: ImeUiState, host: ImeHost) {
                 // There while anything is being typed, words or not: the keyboard keeps its
                 // height, rather than being laid out again whenever the words come and go.
                 if (uiState.liveCandidates.isNotEmpty() || (uiState.showBuffers && (uiState.bopomofoText.isNotEmpty() || uiState.preEditText.isNotEmpty()))) {
-                    LiveCandidateGrid(uiState.liveCandidates)
+                    LiveCandidateGrid(uiState.liveCandidates, uiState.liveCandidateTextScale)
                 }
                 if (uiState.suggestions.isNotEmpty()) {
                     SuggestionStrip(uiState.suggestions)
                 }
-                if (uiState.layout != Layout.COMPACT) {
+                if (uiState.layout != Layout.COMPACT || uiState.showEditPanel) {
                     ClipboardBar(uiState)
                 }
                 if (uiState.showClipboard) {
                     ClipboardPanel(uiState)
+                } else if (uiState.showEditPanel) {
+                    EditPanel(uiState)
                 } else {
                     KeyboardPanel(
                         uiState,
@@ -353,11 +355,11 @@ private const val LIVE_CANDIDATE_ROWS = 3
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveCandidateGrid(words: List<String>) {
+private fun LiveCandidateGrid(words: List<String>, textScale: Float) {
     val scroll = rememberScrollState()
     // A new list starts from its top.
     LaunchedEffect(words) { scroll.scrollTo(0) }
-    val rowHeight = GuilelessDimens.SuggestionStripHeight
+    val rowHeight = GuilelessDimens.SuggestionStripHeight * textScale
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -382,7 +384,7 @@ private fun LiveCandidateGrid(words: List<String>) {
                             .widthIn(min = GuilelessDimens.SuggestionMinWidth)
                             .padding(horizontal = GuilelessDimens.SuggestionHorizontalPadding),
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = GuilelessDimens.SuggestionTextSize.cappedAtFontScale(GuilelessDimens.SuggestionMaxFontScale),
+                        fontSize = (GuilelessDimens.SuggestionTextSize * textScale).cappedAtFontScale(GuilelessDimens.SuggestionMaxFontScale),
                         maxLines = 1,
                         textAlign = TextAlign.Center,
                     )

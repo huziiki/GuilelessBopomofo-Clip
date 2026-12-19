@@ -49,6 +49,8 @@ class ImeUiState {
     var imeSwitchEnabled: Boolean by mutableStateOf(false)
     /** A border around every key face, for whom the shadow alone does not mark the keys off; off unless asked for. */
     var outlineKeys: Boolean by mutableStateOf(false)
+    /** The size of the words offered while typing, as a multiple of the normal size. */
+    var liveCandidateTextScale: Float by mutableStateOf(1.5f)
 
     var shiftKeyState: ShiftKey.ShiftKeyState by mutableStateOf(ShiftKey.ShiftKeyState.RELEASED)
 
@@ -80,6 +82,9 @@ class ImeUiState {
 
     /** The clipboard history shows in place of the keyboard. */
     var showClipboard: Boolean by mutableStateOf(false)
+    /** The text editing keys show in place of the keyboard; arrows extend the selection while selecting. */
+    var showEditPanel: Boolean by mutableStateOf(false)
+    var editSelecting: Boolean by mutableStateOf(false)
     var clipboardPinnedOnly: Boolean by mutableStateOf(false)
     var clips: List<org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip> by mutableStateOf(emptyList())
 
