@@ -230,4 +230,8 @@
         <item>@string/bopomofo_keyboard_layout_workman</item>
         <item>@string/bopomofo_keyboard_layout_colemak</item>
     </string-array>
+    <string name="default_input_method_status">Default keyboard</string>
+    <string name="is_default_input_method">In use</string>
+    <string name="is_not_default_input_method">Not in use</string>
+    <string name="set_as_default_input_method">Set as default keyboard</string>
 </resources>

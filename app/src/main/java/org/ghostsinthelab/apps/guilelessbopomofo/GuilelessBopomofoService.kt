@@ -231,6 +231,13 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         }
         val offered = currentLiveCandidates().firstOrNull()
             ?.takeIf { chewing.bopomofoStringStatic().isNotEmpty() }
+        // Bopomofo still unfinished, with no word offered for it (after Space or a word picked by
+        // hand, say): finish it as Space would, or the comma key would be typed into it as a ㄝ.
+        if (offered == null && chewing.bopomofoStringStatic().isNotEmpty()) {
+            chewing.handleSpace()
+            chewing.candClose()
+            keyboardController.returnToMainLayout()
+        }
         val pending = offered ?: chewing.bufferStringStatic()
         val before = currentInputConnection?.getTextBeforeCursor(TEXT_LOOKBACK, 0) ?: ""
         val question = QuestionDetector.isQuestion(QuestionDetector.currentSentence("$before$pending"))

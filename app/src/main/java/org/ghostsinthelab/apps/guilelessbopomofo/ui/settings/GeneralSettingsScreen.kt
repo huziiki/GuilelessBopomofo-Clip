@@ -87,6 +87,7 @@ private val SOFT_KEYBOARD_LAYOUTS: List<String> = listOf(
 fun GeneralSettingsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var serviceEnabled by remember { mutableStateOf(isGuilelessBopomofoEnabled(context)) }
+    var isDefault by remember { mutableStateOf(isDefaultInputMethod(context)) }
     val imeSystemSettingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
@@ -99,6 +100,7 @@ fun GeneralSettingsScreen(modifier: Modifier = Modifier) {
     LifecycleResumeEffect(Unit) {
         // It may have been switched on or off elsewhere while the app was away.
         serviceEnabled = isGuilelessBopomofoEnabled(context)
+        isDefault = isDefaultInputMethod(context)
         if (!serviceEnabled && !enablePrompted) {
             enablePrompted = true
             Toast.makeText(context, R.string.please_enable_guileless_bopomofo_first, Toast.LENGTH_LONG).show()
@@ -123,6 +125,25 @@ fun GeneralSettingsScreen(modifier: Modifier = Modifier) {
             onClick = { imeSystemSettingsLauncher.launch(imeSystemSettingsIntent) },
             modifier = Modifier.padding(top = ImeSettingsButtonSpacing),
         )
+        // Apps may not make themselves the default keyboard: the system's own picker does it.
+        if (serviceEnabled) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.default_input_method_status), Modifier.weight(1f))
+                SettingsCurrentValue(
+                    stringResource(if (isDefault) R.string.is_default_input_method else R.string.is_not_default_input_method)
+                )
+            }
+            if (!isDefault) {
+                SettingsButton(
+                    text = stringResource(R.string.set_as_default_input_method),
+                    onClick = {
+                        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                            ?.showInputMethodPicker()
+                    },
+                    modifier = Modifier.padding(top = ImeSettingsButtonSpacing),
+                )
+            }
+        }
 
         SettingsLabel(stringResource(R.string.bopomofo_keyboard_layout))
         SettingsDescription(stringResource(R.string.bopomofo_keyboard_layout_description))
@@ -257,3 +278,8 @@ private fun isGuilelessBopomofoEnabled(context: Context): Boolean {
         it.serviceName == GuilelessBopomofoService::class.java.name
     }
 }
+
+// Whether the keyboard in use is this one.
+private fun isDefaultInputMethod(context: Context): Boolean =
+    Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        ?.substringBefore('/') == context.packageName

@@ -231,4 +231,8 @@
         <item>@string/bopomofo_keyboard_layout_workman</item>
         <item>@string/bopomofo_keyboard_layout_colemak</item>
     </string-array>
+    <string name="default_input_method_status">預設輸入法</string>
+    <string name="is_default_input_method">是</string>
+    <string name="is_not_default_input_method">否</string>
+    <string name="set_as_default_input_method">設為預設輸入法</string>
 </resources>
