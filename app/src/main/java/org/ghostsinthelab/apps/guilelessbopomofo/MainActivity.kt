@@ -18,6 +18,7 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo
 
+import org.ghostsinthelab.apps.guilelessbopomofo.update.UpdatePrompt
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
             GuilelessTheme {
                 EdgeToEdgeFollowingTheme()
                 SettingsApp(onAppIconClick = ::onAppIconClick)
+                UpdatePrompt()
             }
         }
     }
