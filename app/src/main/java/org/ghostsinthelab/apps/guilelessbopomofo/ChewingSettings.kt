@@ -110,7 +110,7 @@ class ChewingSettings(
             USER_CONVERSION_ENGINE_WHEN_USING_PHYSICAL_KEYBOARD
         else
             USER_CONVERSION_ENGINE
-        val mode = sharedPreferences.getInt(key, ConversionEngines.CHEWING_CONVERSION_ENGINE.mode)
+        val mode = sharedPreferences.getInt(key, ConversionEngines.FUZZY_CHEWING_CONVERSION_ENGINE.mode)
         ChewingBridge.chewing.configSetInt("chewing.conversion_engine", mode)
     }
 

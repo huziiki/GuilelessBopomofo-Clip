@@ -259,7 +259,7 @@ fun BooleanPreferenceSwitch(@StringRes labelRes: Int, key: String, defaultValue:
 /** The three conversion engines as radio buttons, stored under [key]. */
 @Composable
 fun ConversionEnginePreference(key: String) {
-    var engine by rememberIntPreference(key, ConversionEngines.CHEWING_CONVERSION_ENGINE.mode)
+    var engine by rememberIntPreference(key, ConversionEngines.FUZZY_CHEWING_CONVERSION_ENGINE.mode)
     RadioGroupPreference(
         options = listOf(
             stringResource(R.string.radioButtonSimpleConversionEngine) to ConversionEngines.SIMPLE_CONVERSION_ENGINE.mode,
