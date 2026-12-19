@@ -87,4 +87,43 @@ sealed interface ImeAction {
     data object UpdateCursorPositionToBegin : ImeAction
     /** Move the cursor to the end of the pre-edit buffer. */
     data object UpdateCursorPositionToEnd : ImeAction
+
+    /** A word from the live candidate strip was tapped: it replaces whatever is being typed. */
+    data class LiveCandidateSelected(val text: String) : ImeAction
+    /** Backspace was held long: the line before the cursor goes, with all being typed. */
+    data object DeleteLine : ImeAction {
+        override val needsLibchewing: Boolean = false
+    }
+    /** The on-screen punctuation key was tapped. */
+    data object PunctuationKeyTapped : ImeAction
+    /** Backspace took a key back out of the Bopomofo buffer. */
+    data object LiveCandidateKeyErased : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+
+    /** Hand over to the voice input method the user has enabled, such as Google voice typing. */
+    data object SwitchToVoiceInput : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+
+    /** Show or hide the clipboard history in place of the keyboard. */
+    data object ToggleClipboardPanel : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** Show all saved entries, or only the pinned ones. */
+    data object ToggleClipboardPinnedFilter : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** Put a saved clipboard entry into the text field. */
+    data class PasteClip(val clip: org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip) : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** Pin or unpin a saved clipboard entry. */
+    data class TogglePinClip(val clip: org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip) : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** Delete a saved clipboard entry. */
+    data class DeleteClip(val clip: org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip) : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
 }

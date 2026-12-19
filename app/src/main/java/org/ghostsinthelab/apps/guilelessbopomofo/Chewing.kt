@@ -134,6 +134,10 @@ class Chewing @VisibleForTesting internal constructor(loadLibrary: () -> Unit) {
     external fun setShapeMode(mode: Int, chewingCtx: Long = context)
     // Returns all user phrases as Array<Array<String>>, each inner array is [phrase, bopomofo]
     external fun userphraseGetAll(chewingCtx: Long = context): Array<Array<String>>?
+    /** The Bopomofo of each character in the pre-edit buffer, spaced; empty if unknown. */
+    external fun phoneSeqBopomofo(chewingCtx: Long = context): String
+    /** The phrases of the pre-edit buffer as from, to pairs, to exclusive. */
+    external fun phraseIntervals(chewingCtx: Long = context): IntArray
     external fun userphraseAdd(phrase: String, bopomofo: String, chewingCtx: Long = context): Int
     external fun userphraseRemove(phrase: String, bopomofo: String, chewingCtx: Long = context): Int
     external fun userphraseLookup(phrase: String, bopomofo: String, chewingCtx: Long = context): Int

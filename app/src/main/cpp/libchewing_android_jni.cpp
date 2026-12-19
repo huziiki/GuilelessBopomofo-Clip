@@ -1105,6 +1105,56 @@ Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_userphraseGetAll(
     return outerArray;
 }
 
+/* chewing_get_phoneSeq() + chewing_phone_to_bopomofo(): the readings of the pre-edit buffer,
+ * one syllable per character, separated by spaces as chewing_userphrase_add() takes them;
+ * empty when libchewing has none */
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_phoneSeqBopomofo(
+        JNIEnv *env, jobject thiz, jlong chewing_ctx_ptr) {
+    auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
+    if (!ctx) return emptyJavaString(env);
+    int len = chewing_get_phoneSeqLen(ctx);
+    if (len <= 0) return emptyJavaString(env);
+    unsigned short *phones = chewing_get_phoneSeq(ctx);
+    if (!phones) return emptyJavaString(env);
+    std::string out;
+    char buf[32];
+    for (int i = 0; i < len; i++) {
+        if (chewing_phone_to_bopomofo(phones[i], buf, sizeof(buf)) < 0) {
+            out.clear();
+            break;
+        }
+        if (!out.empty()) out += ' ';
+        out += buf;
+    }
+    chewing_free(phones);
+    return newJavaStringFromUtf8(env, out.c_str());
+}
+
+/* chewing_interval_Enumerate/hasNext/Get: the phrases libchewing split the pre-edit buffer
+ * into, as from, to pairs (characters, to exclusive), in order */
+extern "C"
+JNIEXPORT jintArray JNICALL
+Java_org_ghostsinthelab_apps_guilelessbopomofo_Chewing_phraseIntervals(
+        JNIEnv *env, jobject thiz, jlong chewing_ctx_ptr) {
+    auto *ctx = reinterpret_cast<ChewingContext *>(chewing_ctx_ptr);
+    std::vector<jint> bounds;
+    if (ctx) {
+        chewing_interval_Enumerate(ctx);
+        while (chewing_interval_hasNext(ctx)) {
+            IntervalType it{};
+            chewing_interval_Get(ctx, &it);
+            bounds.push_back(it.from);
+            bounds.push_back(it.to);
+        }
+    }
+    jintArray out = env->NewIntArray(static_cast<jsize>(bounds.size()));
+    if (!out) return nullptr;
+    if (!bounds.empty()) env->SetIntArrayRegion(out, 0, static_cast<jsize>(bounds.size()), bounds.data());
+    return out;
+}
+
 /* chewing_userphrase_add() */
 extern "C"
 JNIEXPORT jint JNICALL

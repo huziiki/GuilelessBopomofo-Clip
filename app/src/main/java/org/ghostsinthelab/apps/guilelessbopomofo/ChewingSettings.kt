@@ -31,6 +31,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_PHRAS
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.USER_SPACE_CYCLES_CANDIDATES
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.SelectionKeys
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyboard
+import org.ghostsinthelab.apps.guilelessbopomofo.prediction.CommonSentences
 import org.ghostsinthelab.apps.guilelessbopomofo.prediction.EnglishWords
 
 /**
@@ -57,6 +58,8 @@ class ChewingSettings(
         val dataPath = context.applicationInfo.dataDir
         ChewingUtil.setupChewingData(context, dataPath)
         ChewingUtil.connect(dataPath)
+        // reconnecting writes the user dictionary out, the new sentences in it
+        if (CommonSentences.installIfNeeded(context)) ChewingUtil.flushContext(context)
 
         ChewingBridge.chewing.setChiEngMode(ChiEngMode.CHINESE.mode)
         applyAll()

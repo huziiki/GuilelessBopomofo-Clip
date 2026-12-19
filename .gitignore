@@ -11,3 +11,8 @@
 app/debug/
 app/release/
 .vscode/settings.json
+
+# clipboard build: signing secrets and local build output
+keystore.properties
+*.jks
+build-clip.log

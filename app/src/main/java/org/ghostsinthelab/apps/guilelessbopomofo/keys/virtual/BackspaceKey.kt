@@ -30,13 +30,20 @@ import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
 object BackspaceKey : VirtualKey {
     private const val BACKSPACE_DEBOUNCE_MS = 100L
 
+    // held this long, it takes the whole line before the cursor at once
+    private const val DELETE_LINE_HOLD_MS = 3000L
+
     private var lastBackspaceDownTime: Long = 0
+    private var heldSince: Long = 0
+    private var lineDeleted = false
 
     override val repeatsWhileHeld: Boolean = true
 
     override fun onDown(host: ImeHost) {
         // avoids buzzing on every one of too fast repeat clicks
         val now = SystemClock.elapsedRealtime()
+        heldSince = now
+        lineDeleted = false
         if (now - lastBackspaceDownTime < BACKSPACE_DEBOUNCE_MS) return
         lastBackspaceDownTime = now
         performVibration(host.context, Vibratable.VibrationStrength.NORMAL)
@@ -49,6 +56,13 @@ object BackspaceKey : VirtualKey {
     // Deleting goes through libchewing, whose context may only be touched from the main
     // thread; the gesture that repeats this runs there too.
     override fun onRepeat(host: ImeHost) {
+        if (lineDeleted) return
+        if (SystemClock.elapsedRealtime() - heldSince >= DELETE_LINE_HOLD_MS) {
+            lineDeleted = true
+            performVibration(host.context, Vibratable.VibrationStrength.STRONG)
+            host.dispatch(ImeAction.DeleteLine)
+            return
+        }
         backspace(host)
     }
 

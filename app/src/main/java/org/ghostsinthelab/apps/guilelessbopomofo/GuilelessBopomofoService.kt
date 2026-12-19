@@ -59,6 +59,12 @@ import org.ghostsinthelab.apps.guilelessbopomofo.enums.DirectionKey
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ActionQueue
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
+import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.ClipRecorder
+import org.ghostsinthelab.apps.guilelessbopomofo.prediction.LiveCandidates
+import org.ghostsinthelab.apps.guilelessbopomofo.prediction.QuestionDetector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyInput
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyboard
@@ -107,6 +113,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         override fun showInputMethodPicker() {
             (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
         }
+
+        override fun keyTypedIntoChewing(key: Char) = liveCandidates.keyTyped(key)
 
         override fun sendKeyEventToField(event: KeyEvent) {
             // the cursor moves on past the chosen word, if there was one
@@ -179,6 +187,180 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         Log.e(logTag, "${action::class.simpleName} failed", exception)
     }
 
+    // the clipboard history: saved while this keyboard is in use, shown in place of the keys
+    private val clipRecorder by lazy { ClipRecorder(this, lifecycleScope) { refreshClips() } }
+
+    private fun refreshClips() {
+        if (!uiState.showClipboard) return
+        val pinnedOnly = uiState.clipboardPinnedOnly
+        lifecycleScope.launch {
+            uiState.clips = withContext(Dispatchers.IO) { clipRecorder.list(pinnedOnly) }
+        }
+    }
+
+    private fun onToggleClipboardPanel() {
+        uiState.showClipboard = !uiState.showClipboard
+        refreshClips()
+    }
+
+    private fun onToggleClipboardPinnedFilter() {
+        uiState.clipboardPinnedOnly = !uiState.clipboardPinnedOnly
+        refreshClips()
+    }
+
+    // A punctuation mark ends what is being typed: it all goes into the text field at once,
+    // without Enter, as it does in most Bopomofo keyboards. Not while candidates are picked.
+    private fun commitIfEndedWithPunctuation() {
+        val layout = keyboardController.currentLayout
+        if (layout == Layout.CANDIDATES || layout == Layout.SYMBOLS) return
+        if (ChewingBridge.chewing.bopomofoStringStatic().isNotEmpty()) return
+        val last = ChewingBridge.chewing.bufferStringStatic().lastOrNull() ?: return
+        if (last.isLetterOrDigit() || last.isWhitespace()) return
+        ChewingBridge.chewing.commitPreeditBuf()
+    }
+
+    // With Bopomofo still unconverted, the comma takes the first word offered for it, as Space
+    // then Enter would, and follows it into the text field; otherwise libchewing types it.
+    // A question gets `？` rather than `，`.
+    private fun onPunctuationKeyTapped() {
+        val chewing = ChewingBridge.chewing
+        if (chewing.getChiEngMode() != ChiEngMode.CHINESE.mode) {
+            ChewingUtil.handleShiftComma()
+            dispatch(ImeAction.UpdateBufferViews)
+            return
+        }
+        val offered = currentLiveCandidates().firstOrNull()
+            ?.takeIf { chewing.bopomofoStringStatic().isNotEmpty() }
+        val pending = offered ?: chewing.bufferStringStatic()
+        val before = currentInputConnection?.getTextBeforeCursor(TEXT_LOOKBACK, 0) ?: ""
+        val question = QuestionDetector.isQuestion(QuestionDetector.currentSentence("$before$pending"))
+        when {
+            offered != null -> onLiveCandidateSelected(
+                ImeAction.LiveCandidateSelected(offered + if (question) FULL_WIDTH_QUESTION else FULL_WIDTH_COMMA),
+                remember = false,
+            )
+            question -> onLiveCandidateSelected(ImeAction.LiveCandidateSelected(pending + FULL_WIDTH_QUESTION), remember = false)
+            else -> {
+                ChewingUtil.handleShiftComma()
+                dispatch(ImeAction.UpdateBufferViews)
+            }
+        }
+    }
+
+    // What the user fixed by picking candidates and then sent with Enter is remembered for the
+    // keys typed, as a pick from the strip is, so the strip offers it whole next time.
+    private fun rememberCommittedSentence() {
+        if (!isChewingConnected || ChewingBridge.chewing.commitCheck() != 1) return
+        if (mayRememberTyping()) learn(ChewingBridge.chewing.commitString())
+    }
+
+    // Words the user chose go first for the same keys next time, and, with their reading, into
+    // libchewing's user dictionary, which finds them however they are typed.
+    // libchewing writes its user dictionary out only when its context is let go
+    private var userPhrasesUnsaved = false
+
+    private fun saveUserPhrases() {
+        if (!userPhrasesUnsaved || !isChewingConnected) return
+        userPhrasesUnsaved = false
+        try {
+            ChewingUtil.flushContext(this)
+        } catch (e: Chewing.ChewingInitException) {
+            Log.e(logTag, "User phrases not saved", e)
+        }
+    }
+
+    private fun learn(text: String) {
+        liveCandidates.readingOf(text)?.let { reading ->
+            if (ChewingBridge.chewing.userphraseAdd(text, reading) > 0) userPhrasesUnsaved = true
+        }
+        liveCandidates.remember(text)
+    }
+
+    private fun onDeleteLine() {
+        if (isChewingConnected) {
+            ChewingBridge.chewing.candClose()
+            ChewingBridge.chewing.cleanBopomofoBuf()
+            ChewingBridge.chewing.cleanPreeditBuf()
+        }
+        liveCandidates.clear()
+        keyboardController.returnToMainLayout()
+        val ic = currentInputConnection
+        val before = ic?.getTextBeforeCursor(LINE_LOOKBACK, 0)
+        if (ic != null && before != null) {
+            val count = before.length - (before.lastIndexOf('\n') + 1)
+            if (count > 0) ic.deleteSurroundingText(count, 0)
+        }
+        if (isChewingConnected) dispatch(ImeAction.UpdateBufferViews)
+    }
+
+    // what the Bopomofo being typed would turn into, offered without pressing Space
+    private val liveCandidates by lazy { LiveCandidates(applicationInfo.dataDir, this) }
+
+    // nothing typed in a password field, or one that asks not to be learned from, is remembered
+    private fun mayRememberTyping(): Boolean {
+        if (uiState.inPasswordField) return false
+        val options = currentInputEditorInfo?.imeOptions ?: return true
+        return options and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+    }
+
+    // Worked out on a thread of its own: the keys are never held up, and the strip follows.
+    private fun refreshLiveCandidates() {
+        if (!isChewingConnected || ChewingBridge.chewing.getChiEngMode() != ChiEngMode.CHINESE.mode) {
+            liveCandidates.clear()
+            uiState.liveCandidates = emptyList()
+            return
+        }
+        liveCandidates.computeAsync { uiState.liveCandidates = it }
+    }
+
+    // The candidates for what is typed now, the strip possibly not caught up yet.
+    private fun currentLiveCandidates(): List<String> {
+        if (!isChewingConnected || ChewingBridge.chewing.getChiEngMode() != ChiEngMode.CHINESE.mode) return emptyList()
+        return liveCandidates.computeNow().also { uiState.liveCandidates = it }
+    }
+
+
+    // The chosen words replace everything being typed: the buffers are emptied unlearned.
+    private fun onLiveCandidateSelected(action: ImeAction.LiveCandidateSelected, remember: Boolean = true) {
+        ChewingBridge.chewing.candClose()
+        ChewingBridge.chewing.cleanBopomofoBuf()
+        ChewingBridge.chewing.cleanPreeditBuf()
+        if (remember && mayRememberTyping()) learn(action.text)
+        liveCandidates.clear()
+        keyboardController.returnToMainLayout()
+        currentInputConnection?.commitText(action.text, 1)
+        dispatch(ImeAction.UpdateBufferViews)
+    }
+
+    // The first enabled input method offering a voice subtype, e.g. Google voice typing.
+    private fun onSwitchToVoiceInput() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        val voice = imm.enabledInputMethodList
+            .filter { it.packageName != packageName }
+            .firstNotNullOfOrNull { info ->
+                imm.getEnabledInputMethodSubtypeList(info, true)
+                    .firstOrNull { it.mode == VOICE_SUBTYPE_MODE }
+                    ?.let { info to it }
+            }
+        if (voice == null) {
+            Toast.makeText(this, "找不到已啟用的語音輸入法，請到系統設定啟用 Google 語音輸入", Toast.LENGTH_LONG).show()
+            return
+        }
+        val (info, subtype) = voice
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            switchInputMethod(info.id, subtype)
+        } else {
+            val token = window.window?.attributes?.token ?: return
+            @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(token, info.id, subtype)
+        }
+    }
+
+    private fun onPasteClip(action: ImeAction.PasteClip) {
+        if (!clipRecorder.paste(action.clip, currentInputConnection, currentInputEditorInfo)) {
+            Toast.makeText(this, "這個輸入框不能直接插入圖片，已放進剪貼簿，請長按貼上", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun dispatch(action: ImeAction) {
         // libchewing, and everything the handlers touch, is main-thread only
         check(Looper.getMainLooper().isCurrentThread) { "ImeAction dispatched off the main thread" }
@@ -216,9 +398,25 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.ToggleFullOrHalfWidthMode -> onToggleFullOrHalfWidthMode()
         is ImeAction.EnterKeyDownWhenBufferIsEmpty -> onEnterKeyDownWhenBufferIsEmpty(action)
         is ImeAction.DirectionKeyDown -> onDirectionKeyDown(action)
+        is ImeAction.LiveCandidateSelected -> onLiveCandidateSelected(action)
+        is ImeAction.LiveCandidateKeyErased -> liveCandidates.keyErased()
+        is ImeAction.PunctuationKeyTapped -> onPunctuationKeyTapped()
+        is ImeAction.DeleteLine -> onDeleteLine()
+        is ImeAction.SwitchToVoiceInput -> onSwitchToVoiceInput()
+        is ImeAction.ToggleClipboardPanel -> onToggleClipboardPanel()
+        is ImeAction.ToggleClipboardPinnedFilter -> onToggleClipboardPinnedFilter()
+        is ImeAction.PasteClip -> onPasteClip(action)
+        is ImeAction.TogglePinClip -> clipRecorder.setPinned(action.clip, !action.clip.pinned)
+        is ImeAction.DeleteClip -> clipRecorder.delete(action.clip)
     }
 
     override val context: Context get() = this
+
+    private val VOICE_SUBTYPE_MODE = "voice"
+    private val FULL_WIDTH_COMMA = "，"
+    private val FULL_WIDTH_QUESTION = "？"
+    private val TEXT_LOOKBACK = 100
+    private val LINE_LOOKBACK = 10000
 
     companion object {
         val defaultHapticFeedbackStrength: Int = Vibratable.VibrationStrength.NORMAL.strength
@@ -263,6 +461,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             sharedPreferences.getBoolean(USER_ENABLE_ENGLISH_NEXT_WORD_PREDICTION, false)
         // off erases whatever is left of the history, even if it went off while we were not running
         englishSuggestions.isLearningEnabled = sharedPreferences.getBoolean(USER_ENABLE_ENGLISH_LEARNING, false)
+
+        clipRecorder.start()
     }
 
 
@@ -327,6 +527,10 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         uiState.enterKeyBehavior = enterKeyBehavior(info, lineBreakInMultiLineFields = true)
 
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+
+        // what was copied under another keyboard is saved now that this one is back
+        clipRecorder.capture()
+        refreshClips()
 
         // without libchewing the keyboard shows as it is, and tells nothing it cannot know
         if (!isChewingConnected) return
@@ -399,6 +603,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         // saves are launched NonCancellable, and run even in a cancelled scope.
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         englishSuggestions.shutDown()
+        clipRecorder.stop()
+        liveCandidates.shutDown()
         sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
         ChewingBridge.removeReconnectListener(chewingReconnected)
         WordHistoryVault.removeClearListener(clearWordHistory)
@@ -425,6 +631,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         super.onFinishInputView(finishingInput)
         physicalKeyboard.isPresent = false
         physicalKeyInput.onInputViewFinished()
+        saveUserPhrases()
         // restore the soft-keyboard conversion engine for the next session
         if (isChewingConnected) {
             chewingSettings.applyConversionEngine()
@@ -458,9 +665,12 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     private fun onUpdateBufferViews() {
         Log.d(logTag, "onUpdateBufferViews()")
+        commitIfEndedWithPunctuation()
+        rememberCommittedSentence()
         preEditBuffer.update()
         uiState.bopomofoText = ChewingBridge.chewing.bopomofoStringStatic()
         englishSuggestions.refresh()
+        refreshLiveCandidates()
     }
 
     private fun onKeyboardLayoutSwitched() {

@@ -401,6 +401,11 @@ object ChewingUtil {
      */
     fun handleBackspaceAction(ime: ImeDispatcher) {
         if (anyBufferIsNotEmpty()) {
+            // a key still in the Bopomofo buffer comes out; otherwise a converted character does,
+            // which the live candidates notice for themselves
+            if (ChewingBridge.chewing.bopomofoStringStatic().isNotEmpty()) {
+                ime.dispatch(ImeAction.LiveCandidateKeyErased)
+            }
             ChewingBridge.chewing.handleBackspace()
             ime.dispatch(ImeAction.UpdateBufferViews)
         } else {

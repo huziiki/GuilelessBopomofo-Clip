@@ -65,6 +65,9 @@ class PhysicalKeyInput(
 
         /** Types [event] straight into the text field, past libchewing. */
         fun sendKeyEventToField(event: KeyEvent)
+
+        /** [key] went to libchewing, for the live candidates to play it again. */
+        fun keyTypedIntoChewing(key: Char) = Unit
     }
 
     private val logTag = "PhysicalKeyInput"
@@ -240,6 +243,7 @@ class PhysicalKeyInput(
         }
 
         ChewingBridge.chewing.handleDefault(keyPressed)
+        editor.keyTypedIntoChewing(keyPressed)
         host.dispatch(ImeAction.UpdateBufferViews)
         host.dispatch(ImeAction.UpdateCursorPosition)
 

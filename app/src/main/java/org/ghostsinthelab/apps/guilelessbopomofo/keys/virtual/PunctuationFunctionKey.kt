@@ -35,8 +35,8 @@ object PunctuationFunctionKey : VirtualKey {
 
     override fun onTap(host: ImeHost) {
         if (!host.isChewingConnected) return
-        ChewingUtil.handleShiftComma()
-        host.dispatch(ImeAction.UpdateBufferViews)
+        // the service decides: it may first take the word offered for Bopomofo still being typed
+        host.dispatch(ImeAction.PunctuationKeyTapped)
     }
 
     override fun onLongPress(host: ImeHost) {

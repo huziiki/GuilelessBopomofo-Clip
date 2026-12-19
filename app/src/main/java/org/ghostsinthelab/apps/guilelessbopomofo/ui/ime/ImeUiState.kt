@@ -75,6 +75,14 @@ class ImeUiState {
     var showBuffers: Boolean by mutableStateOf(true)
     var suggestions: List<String> by mutableStateOf(emptyList())
 
+    /** What the Bopomofo being typed would turn into, offered as it is typed. */
+    var liveCandidates: List<String> by mutableStateOf(emptyList())
+
+    /** The clipboard history shows in place of the keyboard. */
+    var showClipboard: Boolean by mutableStateOf(false)
+    var clipboardPinnedOnly: Boolean by mutableStateOf(false)
+    var clips: List<org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip> by mutableStateOf(emptyList())
+
     var candidates: List<Candidate> by mutableStateOf(emptyList())
     var candidateLayoutStyle: CandidateLayoutStyle by mutableStateOf(CandidateLayoutStyle.GRID)
 

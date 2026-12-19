@@ -1,0 +1,13 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d8fbc181..3a20008e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -176,7 +176,7 @@ corrosion_set_env_vars(chewing_capi
+ )
+ target_link_libraries(libchewing PRIVATE chewing_capi)
+ if(BUILD_SHARED_LIBS)
+-    if(CMAKE_HOST_WIN32 AND CMAKE_C_COMPILER_ID MATCHES ^Clang)
++    if(WIN32 AND CMAKE_C_COMPILER_ID MATCHES ^Clang)
+         # llvm-mingw target
+         target_link_options(libchewing
+             PRIVATE ${PROJECT_SOURCE_DIR}/capi/src/symbols-msvc.def

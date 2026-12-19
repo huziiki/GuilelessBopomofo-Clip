@@ -22,6 +22,8 @@ import android.os.Build
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -90,6 +92,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.enums.DirectionKey
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual.SuggestionButton
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual.LiveCandidateButton
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.layouts.KeyboardSpecs
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.layouts.KeyboardVariant
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.layouts.SoftKeyboard
@@ -128,13 +131,25 @@ fun ImeRoot(uiState: ImeUiState, host: ImeHost) {
                 if (uiState.showBuffers) {
                     BufferArea(uiState)
                 }
+                // There while anything is being typed, words or not: the keyboard keeps its
+                // height, rather than being laid out again whenever the words come and go.
+                if (uiState.liveCandidates.isNotEmpty() || (uiState.showBuffers && (uiState.bopomofoText.isNotEmpty() || uiState.preEditText.isNotEmpty()))) {
+                    LiveCandidateGrid(uiState.liveCandidates)
+                }
                 if (uiState.suggestions.isNotEmpty()) {
                     SuggestionStrip(uiState.suggestions)
                 }
-                KeyboardPanel(
-                    uiState,
-                    Modifier.padding(vertical = GuilelessDimens.KeyboardPanelVerticalPadding),
-                )
+                if (uiState.layout != Layout.COMPACT) {
+                    ClipboardBar(uiState)
+                }
+                if (uiState.showClipboard) {
+                    ClipboardPanel(uiState)
+                } else {
+                    KeyboardPanel(
+                        uiState,
+                        Modifier.padding(vertical = GuilelessDimens.KeyboardPanelVerticalPadding),
+                    )
+                }
                 BottomGradientSpacer()
             }
         }
@@ -328,6 +343,53 @@ internal fun String.utf16RangeOfCharacter(characterIndex: Int): IntRange? {
     val boundaries = characterBoundaries()
     if (characterIndex !in 0 until boundaries.size - 1) return null
     return boundaries[characterIndex] until boundaries[characterIndex + 1]
+}
+
+private const val LIVE_CANDIDATE_ROWS = 3
+
+/**
+ * The words offered while Bopomofo is typed, in rows read left to right, top to bottom: three
+ * rows show at once, and the rest scroll up into view.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiveCandidateGrid(words: List<String>) {
+    val scroll = rememberScrollState()
+    // A new list starts from its top.
+    LaunchedEffect(words) { scroll.scrollTo(0) }
+    val rowHeight = GuilelessDimens.SuggestionStripHeight
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight * LIVE_CANDIDATE_ROWS)
+            .verticalScroll(scroll)
+            .padding(horizontal = GuilelessDimens.SuggestionStripPadding),
+    ) {
+        FlowRow(modifier = Modifier.fillMaxWidth()) {
+            words.forEach { word ->
+                val virtualKey = remember(word) { LiveCandidateButton(word) }
+                KeySurface(
+                    key = virtualKey,
+                    minHeight = rowHeight,
+                    background = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier
+                        .height(rowHeight)
+                        .padding(horizontal = GuilelessDimens.SuggestionMargin, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = word,
+                        modifier = Modifier
+                            .widthIn(min = GuilelessDimens.SuggestionMinWidth)
+                            .padding(horizontal = GuilelessDimens.SuggestionHorizontalPadding),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = GuilelessDimens.SuggestionTextSize.cappedAtFontScale(GuilelessDimens.SuggestionMaxFontScale),
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** English words to pick from, most likely first; swipe it for the less likely ones. */

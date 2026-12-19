@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
@@ -26,11 +27,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.ghostsinthelab.apps.guilelessbopomofo"
+        // a separate app id, so this build with the clipboard history installs beside the original
+        applicationId = "org.ghostsinthelab.apps.guilelessbopomofo.clip"
         minSdk = 23
         targetSdk = 37
         versionCode = 234
-        versionName = "5.3.6"
+        versionName = "5.3.6-clip1"
 
         buildConfigField("String", "CHEWING_REVISION", "\"$chewingRevision\"")
 
@@ -51,8 +53,22 @@ android {
         compose = true
     }
 
+    // Release signing from keystore.properties beside settings.gradle.kts (never committed):
+    // every release must be signed with the same key, or installs cannot update to it.
+    val releaseSigning = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { propsFile ->
+        val props = Properties()
+        propsFile.inputStream().use { props.load(it) }
+        signingConfigs.create("release") {
+            storeFile = file(props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
+            releaseSigning?.let { signingConfig = it }
             // Enables code-related app optimization.
             isMinifyEnabled = true
 
@@ -145,7 +161,8 @@ tasks.register<Exec>("prepareChewing") {
     workingDir(chewingLibraryPath)
     // This is just for task 'buildChewingData', other definitions are in cpp/CMakeLists.txt
     commandLine(
-        "cmake", "-B", "build/", "-DBUILD_INFO=false", "-DBUILD_TESTING=false", "-DWITH_SQLITE3=false", "-DCMAKE_BUILD_TYPE=Release"
+        // Ninja: NMake cannot take the long dictionary commands on Windows
+        "cmake", "-G", "Ninja", "-B", "build/", "-DBUILD_INFO=false", "-DBUILD_TESTING=false", "-DWITH_SQLITE3=false", "-DCMAKE_BUILD_TYPE=Release"
     )
 }
 
@@ -165,7 +182,8 @@ tasks.register<Delete>("deleteStaleChewingData") {
 tasks.register<Exec>("buildChewingData") {
     dependsOn("prepareChewing", "deleteStaleChewingData")
     workingDir("$chewingLibraryPath/build")
-    commandLine("make", "dict_chewing_v4", "misc")
+    // cmake --build works with whatever generator configured the tree (make, NMake, Ninja)
+    commandLine("cmake", "--build", ".", "--target", "dict_chewing_v4", "misc")
     val stamp = file(chewingDataRevisionStamp)
     val revision = chewingRevision
     doLast { stamp.writeText(revision) }
