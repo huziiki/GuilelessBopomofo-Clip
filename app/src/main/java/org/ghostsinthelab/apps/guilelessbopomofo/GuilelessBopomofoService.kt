@@ -375,15 +375,23 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         val chewing = ChewingBridge.chewing
         if (chewing.bufferStringStatic().isEmpty() && chewing.bopomofoStringStatic().isEmpty()) {
             liveCandidates.clear()
-            uiState.liveCandidates = if (nextWordsArmed) offeredNextWords() else emptyList()
+            uiState.liveCandidates = when {
+                symbolsShown -> FREQUENT_SYMBOLS.map { it.toString() }
+                nextWordsArmed -> offeredNextWords()
+                else -> emptyList()
+            }
             return
         }
         nextWordsArmed = true
+        symbolsShown = false
         liveCandidates.computeAsync { uiState.liveCandidates = it }
     }
 
     // Offered after Chinese text this keyboard put in, until the user moves elsewhere.
     private var nextWordsArmed = false
+
+    // the marks the comma's long-press offers stay until one is tapped or typing goes on
+    private var symbolsShown = false
     private val nextWords by lazy { NextWords(this).also { it.load() } }
 
     // what may follow the text before the cursor, for the strip to put first when it is typed
@@ -399,6 +407,27 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         return nextWords.after(before)
     }
 
+    // Long-pressing the comma: the marks people use most, in the word strip, where a tap puts
+    // one in the text field (after what is typed). libchewing's symbol picker is not relied on.
+    private fun onShowFrequentSymbols() {
+        val chewing = ChewingBridge.chewing
+        // what is typed goes in first, so a mark tapped follows it rather than replaces it:
+        // the first word offered for it, as the comma would take
+        val offered = currentLiveCandidates().firstOrNull()
+            ?.takeIf { chewing.bopomofoStringStatic().isNotEmpty() || chewing.bufferLen() > 0 }
+        if (offered != null) {
+            onLiveCandidateSelected(ImeAction.LiveCandidateSelected(offered), remember = false)
+        } else if (chewing.bufferLen() > 0) {
+            chewing.candClose()
+            chewing.commitPreeditBuf()
+            dispatch(ImeAction.UpdateBufferViews)
+        }
+        liveCandidates.clear()
+        keyboardController.returnToMainLayout()
+        symbolsShown = true
+        uiState.liveCandidates = FREQUENT_SYMBOLS.map { it.toString() }
+    }
+
     // The candidates for what is typed now, the strip possibly not caught up yet.
     private fun currentLiveCandidates(): List<String> {
         if (!isChewingConnected || ChewingBridge.chewing.getChiEngMode() != ChiEngMode.CHINESE.mode) return emptyList()
@@ -408,12 +437,15 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     // The chosen words replace everything being typed: the buffers are emptied unlearned.
     private fun onLiveCandidateSelected(action: ImeAction.LiveCandidateSelected, remember: Boolean = true) {
+        // a punctuation mark from the comma's long-press is not a word to offer next time
+        val isSymbol = symbolsShown
+        symbolsShown = false
         // a word offered to follow what is already in the text field, with nothing typed for it
         val nothingTyped = ChewingBridge.chewing.bufferStringStatic().isEmpty() && ChewingBridge.chewing.bopomofoStringStatic().isEmpty()
         nextWordsArmed = true
         // Learned while the keys and buffers are still there: the reading and the memory need them.
         if (remember && !nothingTyped && mayRememberTyping()) learn(action.text)
-        if (mayRememberTyping()) {
+        if (!isSymbol && mayRememberTyping()) {
             currentInputConnection?.getTextBeforeCursor(NextWords.MAX_WORD, 0)?.let { nextWords.learn(it, action.text) }
         }
         ChewingBridge.chewing.candClose()
@@ -499,6 +531,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.SwitchToVoiceInput -> onSwitchToVoiceInput()
         is ImeAction.ToggleClipboardPanel -> onToggleClipboardPanel()
         is ImeAction.ToggleEditPanel -> onToggleEditPanel()
+        is ImeAction.ShowFrequentSymbols -> onShowFrequentSymbols()
         is ImeAction.OpenSettings -> startActivity(
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         )
@@ -515,6 +548,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     private val OWN_CHANGE_WINDOW_MS = 600L
     private val FULL_WIDTH_COMMA = "，"
     private val FULL_WIDTH_QUESTION = "？"
+    private val FREQUENT_SYMBOLS = "？！，。、；：「」『』（）…—～．‧＠＃＄％＆＊"
     private val TEXT_LOOKBACK = 100
     private val LINE_LOOKBACK = 10000
 
@@ -616,6 +650,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         lastOwnActionAt = SystemClock.uptimeMillis()
         uiState.showEditPanel = false
         nextWordsArmed = false
+        symbolsShown = false
         nextWords // starts reading the table, if not yet
         Log.d(logTag, "onStartInputView()")
 
@@ -736,6 +771,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         uiState.showEditPanel = true
         uiState.editSelecting = newStart != newEnd
         nextWordsArmed = false
+        symbolsShown = false
         uiState.liveCandidates = emptyList()
     }
 

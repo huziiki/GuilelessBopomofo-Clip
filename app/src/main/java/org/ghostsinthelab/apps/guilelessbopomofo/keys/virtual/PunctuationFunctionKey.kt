@@ -18,8 +18,6 @@
 
 package org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual
 
-import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
-import org.ghostsinthelab.apps.guilelessbopomofo.enums.Layout
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
@@ -42,7 +40,6 @@ object PunctuationFunctionKey : VirtualKey {
     override fun onLongPress(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.STRONG)
         if (!host.isChewingConnected) return
-        ChewingUtil.openFrequentlyUsedCandidates()
-        host.dispatch(ImeAction.SwitchToLayout(Layout.CANDIDATES))
+        host.dispatch(ImeAction.ShowFrequentSymbols)
     }
 }

@@ -133,7 +133,10 @@ fun ImeRoot(uiState: ImeUiState, host: ImeHost) {
                 }
                 // There while anything is being typed, words or not: the keyboard keeps its
                 // height, rather than being laid out again whenever the words come and go.
-                if (uiState.liveCandidates.isNotEmpty() || (uiState.showBuffers && (uiState.bopomofoText.isNotEmpty() || uiState.preEditText.isNotEmpty()))) {
+                // libchewing's own list (symbols, or the frequently used punctuation) has the room
+                val pickingFromChewing = uiState.layout == Layout.CANDIDATES || uiState.layout == Layout.SYMBOLS
+                val typing = uiState.showBuffers && (uiState.bopomofoText.isNotEmpty() || uiState.preEditText.isNotEmpty())
+                if (!pickingFromChewing && (uiState.liveCandidates.isNotEmpty() || typing)) {
                     LiveCandidateGrid(uiState.liveCandidates, uiState.liveCandidateTextScale)
                 }
                 if (uiState.suggestions.isNotEmpty()) {

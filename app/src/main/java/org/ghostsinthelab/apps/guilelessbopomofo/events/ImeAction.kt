@@ -106,6 +106,9 @@ sealed interface ImeAction {
         override val needsLibchewing: Boolean get() = false
     }
 
+    /** Offers the frequently used punctuation marks in the word strip, to be tapped into the text. */
+    data object ShowFrequentSymbols : ImeAction
+
     /** Open this keyboard's settings screen. */
     data object OpenSettings : ImeAction {
         override val needsLibchewing: Boolean get() = false
