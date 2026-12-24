@@ -59,6 +59,11 @@ sealed interface ImeAction {
      * typed, let libchewing answer Esc, or else, with nothing typed, put the keyboard away.
      */
     data object StepBack : ImeAction
+
+    /** Put the keyboard away, whatever is shown or being typed. */
+    data object HideKeyboard : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
     /** Show the system's list of keyboards to switch to. */
     data object ShowInputMethodPicker : ImeAction {
         override val needsLibchewing: Boolean get() = false
@@ -134,6 +139,10 @@ sealed interface ImeAction {
     }
     /** Pin or unpin a saved clipboard entry. */
     data class TogglePinClip(val clip: org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip) : ImeAction {
+        override val needsLibchewing: Boolean get() = false
+    }
+    /** Delete every saved clipboard entry that is not pinned. */
+    data object ClearClips : ImeAction {
         override val needsLibchewing: Boolean get() = false
     }
     /** Delete a saved clipboard entry. */

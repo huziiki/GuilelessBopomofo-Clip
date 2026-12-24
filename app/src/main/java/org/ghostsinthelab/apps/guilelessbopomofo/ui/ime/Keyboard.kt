@@ -142,6 +142,7 @@ private fun KeyFor(keySpec: KeySpec, uiState: ImeUiState, keyHeight: Dp, modifie
                 colorsOverride = shift?.colors,
                 marker = shift?.marker,
                 stateDescription = shift?.let { stringResource(it.stateDescription) },
+                faceText = keySpec.key.faceText,
             )
         }
     }
@@ -207,11 +208,16 @@ fun KeyButton(
     colorsOverride: Pair<Color, Color>? = null,
     marker: KeyMarker? = null,
     stateDescription: String? = null,
+    faceText: String? = null,
 ) {
     val (background, content) = colorsOverride ?: keyColors(style)
     KeySurface(key, minHeight, background, modifier, label = label, stateDescription = stateDescription) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painter = painterResource(icon), contentDescription = null, tint = content)
+            if (faceText != null) {
+                Text(text = faceText, color = content, fontSize = FaceTextSize)
+            } else {
+                Icon(painter = painterResource(icon), contentDescription = null, tint = content)
+            }
             if (marker != null) KeyMarkerShape(marker, content)
         }
     }
@@ -231,6 +237,7 @@ private fun LetterKeyButton(key: VirtualKey, letter: Char, label: String, minHei
 }
 
 private val LetterKeyTextSize = 26.sp
+private val FaceTextSize = 22.sp
 
 private val MarkerDotSize = 4.dp
 private val MarkerBarWidth = 14.dp

@@ -377,7 +377,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             liveCandidates.clear()
             uiState.liveCandidates = when {
                 symbolsShown -> FREQUENT_SYMBOLS.map { it.toString() }
-                nextWordsArmed -> offeredNextWords()
+                // after a word went in: the marks that most often end it, then what may follow
+                nextWordsArmed -> AFTER_WORD_SYMBOLS.map { it.toString() } + offeredNextWords()
                 else -> emptyList()
             }
             return
@@ -407,12 +408,10 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         return nextWords.after(before)
     }
 
-    // Long-pressing the comma: the marks people use most, in the word strip, where a tap puts
-    // one in the text field (after what is typed). libchewing's symbol picker is not relied on.
-    private fun onShowFrequentSymbols() {
+    // What is typed goes in first, so a symbol picked next follows it rather than replaces it:
+    // the first word offered for it, as the comma would take.
+    private fun commitTypedBeforeSymbols() {
         val chewing = ChewingBridge.chewing
-        // what is typed goes in first, so a mark tapped follows it rather than replaces it:
-        // the first word offered for it, as the comma would take
         val offered = currentLiveCandidates().firstOrNull()
             ?.takeIf { chewing.bopomofoStringStatic().isNotEmpty() || chewing.bufferLen() > 0 }
         if (offered != null) {
@@ -423,6 +422,12 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
             dispatch(ImeAction.UpdateBufferViews)
         }
         liveCandidates.clear()
+    }
+
+    // Long-pressing the comma: the marks people use most, in the word strip, where a tap puts
+    // one in the text field (after what is typed).
+    private fun onShowFrequentSymbols() {
+        commitTypedBeforeSymbols()
         keyboardController.returnToMainLayout()
         symbolsShown = true
         uiState.liveCandidates = FREQUENT_SYMBOLS.map { it.toString() }
@@ -512,6 +517,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.UpdateCursorPositionToEnd -> onUpdateCursorPositionToEnd()
         is ImeAction.SwitchToLayout -> onSwitchToLayout(action)
         is ImeAction.StepBack -> onStepBack()
+        is ImeAction.HideKeyboard -> requestHideSelf(0)
         is ImeAction.ExitKeyboardSubLayouts -> onExitKeyboardSubLayouts()
         is ImeAction.CommitTextInChewingCommitBuffer -> onCommitTextInChewingCommitBuffer(action)
         is ImeAction.SwitchToNextInputMethod -> onSwitchToNextInputMethod()
@@ -540,6 +546,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.PasteClip -> onPasteClip(action)
         is ImeAction.TogglePinClip -> clipRecorder.setPinned(action.clip, !action.clip.pinned)
         is ImeAction.DeleteClip -> clipRecorder.delete(action.clip)
+        is ImeAction.ClearClips -> clipRecorder.clearUnpinned()
     }
 
     override val context: Context get() = this
@@ -548,6 +555,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     private val OWN_CHANGE_WINDOW_MS = 600L
     private val FULL_WIDTH_COMMA = "，"
     private val FULL_WIDTH_QUESTION = "？"
+    private val AFTER_WORD_SYMBOLS = "，。？！"
     private val FREQUENT_SYMBOLS = "？！，。、；：「」『』（）…—～．‧＠＃＄％＆＊"
     private val TEXT_LOOKBACK = 100
     private val LINE_LOOKBACK = 10000
@@ -562,12 +570,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
 
-        // set Back key disposition
-        backDisposition = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            BACK_DISPOSITION_ADJUST_NOTHING
-        } else {
-            BACK_DISPOSITION_DEFAULT
-        }
+        // Back shows as the arrow that puts the keyboard away, while the keyboard is up
+        backDisposition = BACK_DISPOSITION_DEFAULT
 
         sharedPreferences = appSharedPreferences
         sharedPreferences.registerOnSharedPreferenceChangeListener(this)
@@ -853,7 +857,12 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         preEditBuffer.updateCursorPositionToEnd()
     }
 
+    // The candidates on screen are the symbol key's, not those of something typed.
+    private var pickingSymbol = false
+
     private fun onSwitchToLayout(action: ImeAction.SwitchToLayout) {
+        pickingSymbol = action.layout == Layout.SYMBOLS
+        if (pickingSymbol) commitTypedBeforeSymbols()
         keyboardController.switchToLayout(action.layout)
     }
 
@@ -901,6 +910,12 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     private fun onCandidateButtonSelected(action: ImeAction.CandidateButtonSelected) {
         keyboardController.candidateButtonSelected(action.candidate)
+        // a symbol goes straight into the text field; until then a tap may only open its category
+        if (pickingSymbol && ChewingUtil.candidateWindowClosed()) {
+            pickingSymbol = false
+            ChewingBridge.chewing.commitPreeditBuf()
+            dispatch(ImeAction.UpdateBufferViews)
+        }
     }
 
     private fun onPrintingKeyDown(action: ImeAction.PrintingKeyDown) {
@@ -910,6 +925,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     private fun onPreEditBufferTouched(action: ImeAction.PreEditBufferTouched) {
         preEditBuffer.touchedAt(action.offset)
+        pickingSymbol = false
         keyboardController.switchToLayout(Layout.CANDIDATES)
     }
 

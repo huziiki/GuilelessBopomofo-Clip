@@ -189,6 +189,14 @@ class ChewingUtilInstrumentedTest {
         assertTrue(ChewingBridge.chewing.candTotalChoice() > 0)
     }
 
+    @Test
+    fun openSymbolCandidates_afterCleaningBopomofo_shouldOpenCandidateWindow() {
+        ChewingBridge.chewing.handleDefault('w')
+        ChewingBridge.chewing.cleanBopomofoBuf()
+        ChewingUtil.openSymbolCandidates()
+        assertTrue(ChewingUtil.candidateWindowOpened())
+    }
+
     // endregion
 
     // region openFrequentlyUsedCandidates

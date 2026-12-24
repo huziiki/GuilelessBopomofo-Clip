@@ -118,6 +118,7 @@ private fun FunctionKeyCell(functionKey: FunctionKey, uiState: ImeUiState, heigh
         modifier = Modifier
             .fillMaxWidth()
             .height(height),
+        faceText = functionKey.faceText,
     )
 }
 

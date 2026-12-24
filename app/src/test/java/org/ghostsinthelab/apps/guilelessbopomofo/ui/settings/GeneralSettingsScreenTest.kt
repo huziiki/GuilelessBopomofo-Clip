@@ -183,11 +183,11 @@ class GeneralSettingsScreenTest {
     fun theConversionEngine_isStoredAsItsMode() {
         show()
 
-        composeRule.row(R.string.radioButtonChewingConversionEngine).assertIsSelected()
-        composeRule.tapRow(R.string.radioButtonFuzzyChewingConversionEngine)
-
         composeRule.row(R.string.radioButtonFuzzyChewingConversionEngine).assertIsSelected()
-        assertEquals(ConversionEngines.FUZZY_CHEWING_CONVERSION_ENGINE.mode, preferences.getInt(USER_CONVERSION_ENGINE, -1))
+        composeRule.tapRow(R.string.radioButtonChewingConversionEngine)
+
+        composeRule.row(R.string.radioButtonChewingConversionEngine).assertIsSelected()
+        assertEquals(ConversionEngines.CHEWING_CONVERSION_ENGINE.mode, preferences.getInt(USER_CONVERSION_ENGINE, -1))
     }
 
     @Test

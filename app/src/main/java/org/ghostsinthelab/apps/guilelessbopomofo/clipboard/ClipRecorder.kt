@@ -39,21 +39,46 @@ class ClipRecorder(
 
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
 
+    // when the clipboard was last set, as of the last clip dealt with: the same clip is still
+    // there each time the keyboard comes up, and must not be saved again, above all not once
+    // the user has deleted it
+    private val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+
+    // before Android 8 the clipboard does not tell when it was set
+    private var lastClipSeen: String? = null
+
     fun start() = clipboard?.addPrimaryClipChangedListener(listener)
 
     fun stop() = clipboard?.removePrimaryClipChangedListener(listener)
 
     fun list(pinnedOnly: Boolean) = store.list(pinnedOnly)
 
-    /** Reads the clipboard now and saves what is on it. */
+    /** Reads the clipboard now and saves what is on it, unless that was dealt with before. */
     fun capture() {
         val clip = runCatching { clipboard?.primaryClip }
             .onFailure { Log.w(TAG, "Clipboard not readable", it) }
             .getOrNull() ?: return
         if (clip.description.extras?.getBoolean(SENSITIVE_EXTRA) == true) return
         scope.launch {
-            withContext(Dispatchers.IO) { save(clip) }
+            withContext(Dispatchers.IO) { saveIfNew(clip) }
             onChanged()
+        }
+    }
+
+    // One at a time: the listener and the keyboard coming up may both report the same clip.
+    @Synchronized
+    private fun saveIfNew(clip: ClipData) {
+        store.expire()
+        val setAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) clip.description.timestamp else 0L
+        if (setAt > 0) {
+            if (state.getLong(LAST_CLIP_SET_AT, 0L) == setAt) return
+            save(clip)
+            state.edit().putLong(LAST_CLIP_SET_AT, setAt).apply()
+        } else {
+            val seen = (0 until clip.itemCount).joinToString { "${clip.getItemAt(it).uri} ${clip.getItemAt(it).text}" }
+            if (lastClipSeen == seen) return
+            save(clip)
+            lastClipSeen = seen
         }
     }
 
@@ -75,8 +100,11 @@ class ClipRecorder(
     }
 
     private fun saveImage(uri: Uri, mime: String) {
-        val name = "${System.currentTimeMillis()}.${ClipImageProvider.extensionFor(mime)}"
-        val file = File(ClipStore.imageDir(context), name)
+        val extension = ClipImageProvider.extensionFor(mime)
+        val file = generateSequence(System.currentTimeMillis()) { it + 1 }
+            .map { File(ClipStore.imageDir(context), "$it.$extension") }
+            .first { !it.exists() }
+        val name = file.name
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 file.outputStream().use { input.copyTo(it) }
@@ -94,6 +122,9 @@ class ClipRecorder(
     fun setPinned(clip: Clip, pinned: Boolean) = edit { store.setPinned(clip, pinned) }
 
     fun delete(clip: Clip) = edit { store.delete(clip) }
+
+    /** Deletes every entry that is not pinned. */
+    fun clearUnpinned() = edit { store.clearUnpinned() }
 
     private fun edit(block: () -> Unit) {
         scope.launch {
@@ -128,6 +159,8 @@ class ClipRecorder(
 
     private companion object {
         const val TAG = "ClipRecorder"
+        const val STATE_PREFS = "clip_recorder"
+        const val LAST_CLIP_SET_AT = "last_clip_set_at"
         // set by apps on passwords and other secrets they copy (Android 13+)
         const val SENSITIVE_EXTRA = "android.content.extra.IS_SENSITIVE"
     }

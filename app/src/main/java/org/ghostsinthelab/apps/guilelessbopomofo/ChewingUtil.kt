@@ -368,6 +368,10 @@ object ChewingUtil {
      */
     private inline fun openSymbolPicker(descend: () -> Unit = {}) {
         ChewingBridge.chewing.candClose()
+        // Cleaning the Bopomofo buffer leaves libchewing still spelling a syllable, where it
+        // ignores the `‵` key and offers nothing; Esc ends that. Only with no pre-edit text, as
+        // Esc may be set to clear it.
+        if (ChewingBridge.chewing.bufferLen() == 0) ChewingBridge.chewing.handleEsc()
         ChewingBridge.chewing.handleDefault('`')
         descend()
         ChewingBridge.chewing.candOpen()

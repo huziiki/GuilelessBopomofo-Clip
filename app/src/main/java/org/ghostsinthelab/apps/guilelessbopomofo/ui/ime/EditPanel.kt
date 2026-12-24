@@ -5,6 +5,7 @@
 package org.ghostsinthelab.apps.guilelessbopomofo.ui.ime
 
 import android.view.KeyEvent
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,8 +75,31 @@ fun EditPanel(uiState: ImeUiState, modifier: Modifier = Modifier) {
     }
 }
 
+// the edit keys used most, kept in the row above the keyboard so the panel need not be opened
+private val INLINE_EDIT_KEYS = listOf(EditKey.LEFT, EditKey.RIGHT, EditKey.SELECT_ALL, EditKey.COPY, EditKey.CUT, EditKey.PASTE)
+private const val EDIT_KEY_FONT_SIZE = 20
+private const val INLINE_EDIT_KEY_FONT_SIZE = 15
+private const val MIN_EDIT_KEY_FONT_SIZE = 9
+
+/** A few edit keys sharing the row above the keyboard; they take whatever width is left. */
 @Composable
-private fun RowScope.EditKeyButton(key: EditKey, highlighted: Boolean) {
+fun RowScope.InlineEditKeys(uiState: ImeUiState) {
+    Row(
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        horizontalArrangement = Arrangement.spacedBy(KeyGap),
+    ) {
+        INLINE_EDIT_KEYS.forEach { key ->
+            EditKeyButton(
+                key,
+                highlighted = key == EditKey.SELECT_ALL && uiState.editSelecting,
+                fontSize = INLINE_EDIT_KEY_FONT_SIZE,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.EditKeyButton(key: EditKey, highlighted: Boolean, fontSize: Int = EDIT_KEY_FONT_SIZE) {
     val virtualKey = androidx.compose.runtime.remember(key) { EditVirtualKey(key) }
     KeySurface(
         key = virtualKey,
@@ -83,11 +107,14 @@ private fun RowScope.EditKeyButton(key: EditKey, highlighted: Boolean) {
         background = if (highlighted) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.weight(1f).fillMaxHeight(),
+        label = key.label,
     ) {
         Text(
             text = key.label,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 20.sp,
+            maxLines = 1,
+            // shrinks on a narrow screen rather than losing characters
+            autoSize = TextAutoSize.StepBased(minFontSize = MIN_EDIT_KEY_FONT_SIZE.sp, maxFontSize = fontSize.sp),
         )
     }
 }

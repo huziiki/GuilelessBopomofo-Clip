@@ -42,9 +42,12 @@ import kotlinx.coroutines.withContext
 import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip
 import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.ClipStore
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import java.io.File
 
 private val PanelHeight = 260.dp
+private val BarHeight = 44.dp
 private val ThumbHeight = 96.dp
 private const val THUMB_MAX_WIDTH_PX = 600
 private const val TEXT_MAX_LINES = 3
@@ -53,28 +56,60 @@ private const val TEXT_MAX_LINES = 3
 @Composable
 fun ClipboardBar(uiState: ImeUiState) {
     val host = LocalImeHost.current
+    var confirmingClear by remember(uiState.showClipboard, uiState.clipboardPinnedOnly) { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 4.dp),
+        // tall enough for the edit keys' labels inside their own insets
+        modifier = Modifier.fillMaxWidth().height(BarHeight).padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (confirmingClear) {
+            Text("清空沒釘選的紀錄？", modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1)
+            // Cancel is where the button that asked was, so a double tap deletes nothing
+            TextButton(onClick = { confirmingClear = false }) {
+                Text("取消")
+            }
+            TextButton(onClick = {
+                confirmingClear = false
+                host.dispatch(ImeAction.ClearClips)
+            }) {
+                Text("清空", color = MaterialTheme.colorScheme.error)
+            }
+            return@Row
+        }
+        // over the keyboard the row's empty start holds the edit keys used most
+        if (!uiState.showClipboard && !uiState.showEditPanel) {
+            InlineEditKeys(uiState)
+        }
         TextButton(onClick = { host.dispatch(ImeAction.SwitchToVoiceInput) }) {
-            Text("🎤 語音")
+            // beside the edit keys there is room for the picture only
+            if (uiState.showClipboard || uiState.showEditPanel) Text("🎤 語音")
+            else Text("🎤", modifier = Modifier.semantics { contentDescription = "語音" })
         }
         if (uiState.showClipboard) {
             TextButton(onClick = { host.dispatch(ImeAction.ToggleClipboardPinnedFilter) }) {
                 Text(if (uiState.clipboardPinnedOnly) "只看釘選" else "全部紀錄")
             }
         }
-        if (!uiState.showClipboard) {
+        if (uiState.showClipboard && uiState.clips.any { !it.pinned }) {
+            TextButton(onClick = { confirmingClear = true }) {
+                Text("清空")
+            }
+        }
+        // the edit keys are in this row already; the panel still opens on a tap in the text,
+        // and this is the way back from it
+        if (uiState.showEditPanel) {
             TextButton(onClick = { host.dispatch(ImeAction.ToggleEditPanel) }) {
-                Text(if (uiState.showEditPanel) "返回鍵盤" else "✥ 編輯")
+                Text("返回鍵盤")
             }
         }
         if (!uiState.showEditPanel) {
             TextButton(onClick = { host.dispatch(ImeAction.ToggleClipboardPanel) }) {
                 Text(if (uiState.showClipboard) "返回鍵盤" else "剪貼簿")
             }
+        }
+        TextButton(onClick = { host.dispatch(ImeAction.HideKeyboard) }) {
+            Text("▼", modifier = Modifier.semantics { contentDescription = "收起鍵盤" })
         }
     }
 }
