@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv.SAME_HAPTIC_FEEDBACK_TO_FUNCTION_BUTTONS
@@ -40,6 +41,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoEnv
 import org.ghostsinthelab.apps.guilelessbopomofo.GuilelessBopomofoService
 import org.ghostsinthelab.apps.guilelessbopomofo.R
 import org.ghostsinthelab.apps.guilelessbopomofo.enums.ThemeMode
+import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.layouts.KeyboardVariant
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.GuilelessDimens
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.applyThemeModeToApp
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.dynamicColorAvailable
@@ -87,7 +89,8 @@ fun UserInterfaceSettingsScreen(modifier: Modifier = Modifier) {
 
         SettingsLabel(stringResource(R.string.fullscreen_mode_setting_title))
         SettingsDescription(stringResource(R.string.fullscreen_mode_setting_description))
-        BooleanPreferenceSwitch(R.string.fullscreen_when_in_landscape_setting_switch, USER_FULLSCREEN_WHEN_IN_LANDSCAPE, true)
+        BooleanPreferenceSwitch(R.string.fullscreen_when_in_landscape_setting_switch, USER_FULLSCREEN_WHEN_IN_LANDSCAPE,
+            KeyboardVariant.fullscreenInLandscapeByDefault(LocalConfiguration.current.smallestScreenWidthDp))
         BooleanPreferenceSwitch(R.string.fullscreen_when_in_portrait_setting_switch, USER_FULLSCREEN_WHEN_IN_PORTRAIT, false)
 
         val keyButtonHeightLabel = stringResource(R.string.key_button_height_label)

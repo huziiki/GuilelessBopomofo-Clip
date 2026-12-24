@@ -64,6 +64,12 @@ class KeyboardSpecsTest {
         assertEquals(KeyboardVariant.LARGE_SCREEN, KeyboardVariant.of(smallestScreenWidthDp = 800, isLandscape = true))
     }
 
+    @Test
+    fun fullscreenInLandscape_isForSmallScreensOnly() {
+        assertEquals(true, KeyboardVariant.fullscreenInLandscapeByDefault(smallestScreenWidthDp = 411))
+        assertEquals(false, KeyboardVariant.fullscreenInLandscapeByDefault(smallestScreenWidthDp = 707))
+    }
+
     private fun parse(rows: List<String>): KeyboardSpec = KeyboardSpec(
         rows.map { row -> row.split(' ').map(::parseKey) }
     )

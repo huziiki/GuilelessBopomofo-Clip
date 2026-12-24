@@ -85,5 +85,13 @@ enum class KeyboardVariant {
             isLandscape -> LANDSCAPE
             else -> DEFAULT
         }
+
+        /**
+         * Whether typing in landscape covers the app with a full-screen editor unless the user
+         * says otherwise: only where the keyboard would leave no room for the app anyway, not on
+         * an unfolded phone or a tablet.
+         */
+        fun fullscreenInLandscapeByDefault(smallestScreenWidthDp: Int): Boolean =
+            smallestScreenWidthDp < LARGE_SCREEN_SMALLEST_WIDTH_DP
     }
 }

@@ -80,6 +80,7 @@ import org.ghostsinthelab.apps.guilelessbopomofo.prediction.ScowlWordPredictor
 import org.ghostsinthelab.apps.guilelessbopomofo.prediction.WordHistoryVault
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.ImeRoot
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.ImeUiState
+import org.ghostsinthelab.apps.guilelessbopomofo.ui.ime.layouts.KeyboardVariant
 import org.ghostsinthelab.apps.guilelessbopomofo.ui.theme.GuilelessTheme
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.EnterKeyAction
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.EnterKeyBehavior
@@ -610,13 +611,16 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         return null
     }
 
-    // Disable fullscreen mode when device's orientation is landscape
+    // The full-screen editor hides the app being typed into.
     override fun onEvaluateFullscreenMode(): Boolean {
         Log.d(logTag, "onEvaluateFullscreenMode()")
 
         return when (resources.configuration.orientation) {
             Configuration.ORIENTATION_LANDSCAPE ->
-                sharedPreferences.getBoolean(USER_FULLSCREEN_WHEN_IN_LANDSCAPE, true)
+                sharedPreferences.getBoolean(
+                    USER_FULLSCREEN_WHEN_IN_LANDSCAPE,
+                    KeyboardVariant.fullscreenInLandscapeByDefault(resources.configuration.smallestScreenWidthDp),
+                )
 
             Configuration.ORIENTATION_PORTRAIT ->
                 sharedPreferences.getBoolean(USER_FULLSCREEN_WHEN_IN_PORTRAIT, false)
@@ -653,6 +657,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         super.onStartInputView(info, restarting)
         lastOwnActionAt = SystemClock.uptimeMillis()
         uiState.showEditPanel = false
+        if (!restarting) uiState.editSelecting = false
         nextWordsArmed = false
         symbolsShown = false
         nextWords // starts reading the table, if not yet
@@ -733,6 +738,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         textFieldTracker.onSelectionUpdated(newSelStart, newSelEnd)
+        // what "select all" selected is gone, typed over or tapped away: the arrows move again
+        if (!uiState.showEditPanel && oldSelStart != oldSelEnd && newSelStart == newSelEnd) uiState.editSelecting = false
         mayShowEditPanelForTap(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart)
         // the selection moving while Shift is held, e.g. a Shift-click with a mouse, is no tap
         physicalKeyInput.onSelectionMoved()
