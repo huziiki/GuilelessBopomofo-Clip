@@ -6,10 +6,16 @@ package org.ghostsinthelab.apps.guilelessbopomofo.ui.ime
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -34,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +53,7 @@ import kotlinx.coroutines.withContext
 import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip
 import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.ClipStore
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import java.io.File
@@ -51,6 +63,22 @@ private val BarHeight = 44.dp
 private val ThumbHeight = 96.dp
 private const val THUMB_MAX_WIDTH_PX = 600
 private const val TEXT_MAX_LINES = 3
+private val ClipShape = RoundedCornerShape(10.dp)
+
+// A row swiped right is deleted on letting go once it is this much of its width along, or sooner
+// if flicked: the swipe is meant to be quick and light.
+private const val SWIPE_DELETE_FRACTION = 0.25f
+private val FlickVelocity = 300.dp
+private const val SWIPE_OUT_MS = 120
+
+/**
+ * Whether letting go of a row [width] wide deletes it: swiped right by [offset], moving at
+ * [velocity] pixels a second, where [flick] is fast enough whatever the distance. Moving back
+ * left that fast keeps it.
+ */
+internal fun swipeDeletes(offset: Float, width: Int, velocity: Float, flick: Float): Boolean =
+    width > 0 && offset > 0f && velocity > -flick &&
+        (velocity >= flick || offset >= width * SWIPE_DELETE_FRACTION)
 
 /** The thin row above the keyboard with the button that opens the clipboard history. */
 @Composable
@@ -114,7 +142,7 @@ fun ClipboardBar(uiState: ImeUiState) {
     }
 }
 
-/** The saved clipboard entries: tap to paste, long press to pin or delete. */
+/** The saved clipboard entries: tap to paste, swipe right to delete, long press to pin or delete. */
 @Composable
 fun ClipboardPanel(uiState: ImeUiState, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxWidth().height(PanelHeight)) {
@@ -131,8 +159,67 @@ fun ClipboardPanel(uiState: ImeUiState, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(uiState.clips, key = { it.id }) { ClipRow(it) }
+            items(uiState.clips, key = { it.id }) { clip ->
+                // pinned to be kept: a slip of the finger does not delete it
+                // the rows below slide up into the gap a deleted one leaves
+                Box(modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                    if (clip.pinned) IgnoreSwipes { ClipRow(clip) } else SwipeToDelete(clip) { ClipRow(clip) }
+                }
+            }
         }
+    }
+}
+
+/** Takes sideways swipes on [content] and does nothing, or they would count as a tap and paste it. */
+@Composable
+internal fun IgnoreSwipes(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.draggable(rememberDraggableState { }, Orientation.Horizontal)) { content() }
+}
+
+/** Lets [content] be swiped off to the right to delete [clip]. */
+@Composable
+private fun SwipeToDelete(clip: Clip, content: @Composable () -> Unit) {
+    val host = LocalImeHost.current
+    val flick = with(LocalDensity.current) { FlickVelocity.toPx() }
+    // read only while placing and drawing, so that a drag recomposes nothing
+    val offset = remember(clip.id) { mutableFloatStateOf(0f) }
+    var width by remember { mutableIntStateOf(0) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { width = it.width }
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    offset.floatValue = (offset.floatValue + delta).coerceAtLeast(0f)
+                },
+                orientation = Orientation.Horizontal,
+                onDragStopped = { velocity ->
+                    val deletes = swipeDeletes(offset.floatValue, width, velocity, flick)
+                    val target = if (deletes) width.toFloat() else 0f
+                    animate(offset.floatValue, target, animationSpec = tween(SWIPE_OUT_MS)) { value, _ ->
+                        offset.floatValue = value
+                    }
+                    if (deletes) host.dispatch(ImeAction.DeleteClip(clip))
+                },
+            ),
+    ) {
+        DeleteBackdrop(Modifier.matchParentSize().graphicsLayer { alpha = if (offset.floatValue > 0f) 1f else 0f })
+        Box(modifier = Modifier.graphicsLayer { translationX = offset.floatValue }) { content() }
+    }
+}
+
+/** What a row being swiped uncovers. */
+@Composable
+private fun DeleteBackdrop(modifier: Modifier) {
+    Box(
+        modifier = modifier
+            .padding(horizontal = 6.dp)
+            .background(MaterialTheme.colorScheme.error, ClipShape)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        // the row in front says the same to a screen reader, on a long press
+        Text("刪除", modifier = Modifier.clearAndSetSemantics { }, color = MaterialTheme.colorScheme.onError)
     }
 }
 
@@ -149,7 +236,7 @@ private fun ClipRow(clip: Clip) {
                 onClick = { host.dispatch(ImeAction.PasteClip(clip)) },
                 onLongClick = { showActions = !showActions },
             ),
-        shape = RoundedCornerShape(10.dp),
+        shape = ClipShape,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         border = if (clip.pinned) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     ) {

@@ -142,7 +142,11 @@ private fun KeyFor(keySpec: KeySpec, uiState: ImeUiState, keyHeight: Dp, modifie
                 colorsOverride = shift?.colors,
                 marker = shift?.marker,
                 stateDescription = shift?.let { stringResource(it.stateDescription) },
-                faceText = keySpec.key.faceText,
+                faceText = if (keySpec.key == FunctionKey.SPACE && uiState.englishForOneWord) {
+                    BACK_TO_BOPOMOFO_FACE
+                } else {
+                    keySpec.key.faceText
+                },
             )
         }
     }
@@ -238,6 +242,9 @@ private fun LetterKeyButton(key: VirtualKey, letter: Char, label: String, minHei
 
 private val LetterKeyTextSize = 26.sp
 private val FaceTextSize = 22.sp
+
+// on Space while it brings the Bopomofo keyboard back
+private const val BACK_TO_BOPOMOFO_FACE = "→注音"
 
 private val MarkerDotSize = 4.dp
 private val MarkerBarWidth = 14.dp

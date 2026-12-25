@@ -22,11 +22,17 @@ import android.view.KeyEvent
 import org.ghostsinthelab.apps.guilelessbopomofo.ChewingUtil
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.SwipeDirection
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.VirtualKey
 import org.ghostsinthelab.apps.guilelessbopomofo.utils.Vibratable
 
-/** The on-screen Space: converts or opens the candidates while there is a buffer, types a space otherwise. */
+/**
+ * The on-screen Space: converts or opens the candidates while there is a buffer, types a space
+ * otherwise. Swiped sideways it switches to English for a word, see [ImeAction.SpaceKeySwiped].
+ */
 object SpaceKey : VirtualKey {
+    override val detectsSwipes: Boolean = true
+
     override fun onDown(host: ImeHost) {
         performVibration(host.context, Vibratable.VibrationStrength.LIGHT)
     }
@@ -36,6 +42,14 @@ object SpaceKey : VirtualKey {
             ChewingUtil.handleSpaceAction(host)
         } else {
             host.dispatch(ImeAction.SendDownUpKeyEvents(KeyEvent.KEYCODE_SPACE))
+        }
+    }
+
+    override fun onSwipe(host: ImeHost, direction: SwipeDirection) {
+        when (direction) {
+            SwipeDirection.LEFT, SwipeDirection.RIGHT -> host.dispatch(ImeAction.SpaceKeySwiped)
+            // up and down mean nothing here: a tap that slid a little
+            SwipeDirection.UP, SwipeDirection.DOWN -> onTap(host)
         }
     }
 }

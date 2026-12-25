@@ -54,6 +54,9 @@ class ImeUiState {
 
     var shiftKeyState: ShiftKey.ShiftKeyState by mutableStateOf(ShiftKey.ShiftKeyState.RELEASED)
 
+    /** English is on for one word only: Space or Enter brings the Bopomofo keyboard back. */
+    var englishForOneWord: Boolean by mutableStateOf(false)
+
     /** What the on-screen Enter does in the current text field; its icon follows. */
     var enterKeyBehavior: EnterKeyBehavior by mutableStateOf(EnterKeyBehavior.NewLine)
 

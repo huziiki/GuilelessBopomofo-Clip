@@ -82,6 +82,11 @@ sealed interface ImeAction {
     }
     /** Switch the alphanumerical keyboard between half-width and full-width characters. */
     data object ToggleFullOrHalfWidthMode : ImeAction
+    /**
+     * Space was swiped sideways: from Bopomofo to English for one word, then to English until
+     * switched back, then to Bopomofo again.
+     */
+    data object SpaceKeySwiped : ImeAction
     /** Switch between Bopomofo and alphanumerical input. */
     data object ToggleKeyboardMainLayoutMode : ImeAction
     /** libchewing's buffers changed: read them back and redraw. */

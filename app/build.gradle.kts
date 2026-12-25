@@ -31,8 +31,8 @@ android {
         applicationId = "org.ghostsinthelab.apps.guilelessbopomofo.clip"
         minSdk = 23
         targetSdk = 37
-        versionCode = 242
-        versionName = "5.3.6-clip8"
+        versionCode = 243
+        versionName = "5.3.6-clip9"
 
         buildConfigField("String", "CHEWING_REVISION", "\"$chewingRevision\"")
 

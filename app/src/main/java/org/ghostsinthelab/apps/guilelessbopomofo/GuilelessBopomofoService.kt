@@ -72,6 +72,7 @@ import kotlinx.coroutines.withContext
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.ImeHost
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyInput
 import org.ghostsinthelab.apps.guilelessbopomofo.keys.physical.PhysicalKeyboard
+import org.ghostsinthelab.apps.guilelessbopomofo.keys.virtual.ShiftKey
 import org.ghostsinthelab.apps.guilelessbopomofo.prediction.BigramPredictor
 import org.ghostsinthelab.apps.guilelessbopomofo.prediction.EnglishPrediction
 import org.ghostsinthelab.apps.guilelessbopomofo.prediction.EnglishSuggestions
@@ -258,6 +259,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
     // then Enter would, and follows it into the text field; otherwise libchewing types it.
     // A question gets `？` rather than `，`.
     private fun onPunctuationKeyTapped() {
+        endEnglishWord()
         val chewing = ChewingBridge.chewing
         if (chewing.getChiEngMode() != ChiEngMode.CHINESE.mode) {
             ChewingUtil.handleShiftComma()
@@ -527,6 +529,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         is ImeAction.CandidateButtonSelected -> onCandidateButtonSelected(action)
         is ImeAction.PrintingKeyDown -> onPrintingKeyDown(action)
         is ImeAction.PreEditBufferTouched -> onPreEditBufferTouched(action)
+        is ImeAction.SpaceKeySwiped -> onSpaceKeySwiped()
         is ImeAction.ToggleKeyboardMainLayoutMode -> onToggleKeyboardMainLayoutMode()
         is ImeAction.ToggleFullOrHalfWidthMode -> onToggleFullOrHalfWidthMode()
         is ImeAction.EnterKeyDownWhenBufferIsEmpty -> onEnterKeyDownWhenBufferIsEmpty(action)
@@ -685,6 +688,8 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
         // re-apply the conversion engine to match the just-detected keyboard state
         chewingSettings.applyConversionEngine()
+        // a word of English left unfinished in another field: back to Bopomofo first
+        if (!restarting) endEnglishWord()
         // phone and number fields type in symbol (alphanumeric) mode, the others in the user's
         numberFieldMode.onStartInput(info?.inputType)
         chewingSettings.applyLearningFor(info)
@@ -847,6 +852,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     private fun onSuggestionSelected(action: ImeAction.SuggestionSelected) {
         englishSuggestions.choose(action.word)
+        endEnglishWord()
     }
 
     private fun onUpdateCursorPosition() {
@@ -913,6 +919,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         // backspace, arrows and the like: the space is no longer right behind the cursor
         englishSuggestions.forgetAutoSpace()
         sendDownUpKeyEvents(action.keycode)
+        if (action.keycode == KeyEvent.KEYCODE_SPACE) endEnglishWord()
     }
 
     private fun onCandidateButtonSelected(action: ImeAction.CandidateButtonSelected) {
@@ -927,6 +934,13 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
 
     private fun onPrintingKeyDown(action: ImeAction.PrintingKeyDown) {
         val keyEvent = KeyEvent(ACTION_DOWN, KeyEvent.keyCodeFromString(action.keyCodeString))
+        // a comma after the one word of English is the Chinese sentence going on
+        if (uiState.englishForOneWord && keyEvent.keyCode == KeyEvent.KEYCODE_COMMA &&
+            uiState.shiftKeyState == ShiftKey.ShiftKeyState.RELEASED
+        ) {
+            onPunctuationKeyTapped()
+            return
+        }
         physicalKeyInput.onPrintingKeyDown(keyEvent)
     }
 
@@ -936,7 +950,41 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         keyboardController.switchToLayout(Layout.CANDIDATES)
     }
 
+    // The second swipe in a row keeps English on, the third goes back; what was being typed in
+    // Bopomofo goes into the text field first, as it would before a symbol.
+    private fun onSpaceKeySwiped() {
+        if (uiState.englishForOneWord) {
+            uiState.englishForOneWord = false
+            return
+        }
+        val fromBopomofo = ChewingBridge.chewing.getChiEngMode() == ChiEngMode.CHINESE.mode
+        if (fromBopomofo) commitAllTyped()
+        onToggleKeyboardMainLayoutMode()
+        uiState.englishForOneWord = fromBopomofo
+        dispatch(ImeAction.UpdateBufferViews)
+    }
+
+    private fun commitAllTyped() {
+        commitTypedBeforeSymbols()
+        symbolsShown = false
+        if (!ChewingUtil.anyBufferIsNotEmpty()) return
+        // Bopomofo no word was offered for: finished as Space would, or dropped
+        val chewing = ChewingBridge.chewing
+        chewing.handleSpace()
+        chewing.candClose()
+        chewing.cleanBopomofoBuf()
+        chewing.commitPreeditBuf()
+    }
+
+    // The one word of English is over: the Bopomofo keyboard comes back.
+    private fun endEnglishWord() {
+        if (!uiState.englishForOneWord) return
+        onToggleKeyboardMainLayoutMode()
+        dispatch(ImeAction.UpdateBufferViews)
+    }
+
     private fun onToggleKeyboardMainLayoutMode() {
+        uiState.englishForOneWord = false
         Log.d(logTag, "onToggleKeyboardMainLayoutMode()")
         // Always reset Shift state when switching main layouts.
         keyboardController.releaseShiftKey()
@@ -977,6 +1025,7 @@ class GuilelessBopomofoService : InputMethodService(), ImeHost, SharedPreference
         if (!EnterKeyAction.perform(behavior, currentInputConnection)) {
             sendDownUpKeyEvents(KEYCODE_ENTER)
         }
+        endEnglishWord()
     }
 
     private fun enterKeyBehavior(editorInfo: EditorInfo?, lineBreakInMultiLineFields: Boolean): EnterKeyBehavior =
