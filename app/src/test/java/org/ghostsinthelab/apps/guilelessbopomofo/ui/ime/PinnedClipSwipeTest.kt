@@ -25,16 +25,24 @@ class PinnedClipSwipeTest {
     val compose = createComposeRule()
 
     @Test
-    fun aSwipe_isNotATap() {
+    fun aSwipe_showsTheHintForAWhile_andIsNotATap() {
         var taps = 0
+        compose.mainClock.autoAdvance = false
         compose.setContent {
-            IgnoreSwipes { Text("clip", Modifier.fillMaxWidth().clickable { taps++ }) }
+            ExplainPinOnSwipe { Text("clip", Modifier.fillMaxWidth().clickable { taps++ }) }
         }
+        compose.onNodeWithText(PIN_HINT).assertDoesNotExist()
 
         compose.onNodeWithText("clip").performTouchInput { swipeLeft(startX = right - 5f, endX = left + 5f) }
-        compose.runOnIdle { assertEquals(0, taps) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText(PIN_HINT).assertExists()
+        assertEquals(0, taps)
+
+        compose.mainClock.advanceTimeBy(3000)
+        compose.onNodeWithText(PIN_HINT).assertDoesNotExist()
 
         compose.onNodeWithText("clip").performClick()
-        compose.runOnIdle { assertEquals(1, taps) }
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, taps)
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,12 +50,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.Clip
 import org.ghostsinthelab.apps.guilelessbopomofo.clipboard.ClipStore
 import org.ghostsinthelab.apps.guilelessbopomofo.events.ImeAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import java.io.File
 
@@ -70,6 +74,9 @@ private val ClipShape = RoundedCornerShape(10.dp)
 private const val SWIPE_DELETE_FRACTION = 0.25f
 private val FlickVelocity = 300.dp
 private const val SWIPE_OUT_MS = 120
+
+internal const val PIN_HINT = "📌 已釘選，長按可刪除"
+private const val PIN_HINT_MS = 2000L
 
 /**
  * Whether letting go of a row [width] wide deletes it: swiped right by [offset], moving at
@@ -163,17 +170,51 @@ fun ClipboardPanel(uiState: ImeUiState, modifier: Modifier = Modifier) {
                 // pinned to be kept: a slip of the finger does not delete it
                 // the rows below slide up into the gap a deleted one leaves
                 Box(modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
-                    if (clip.pinned) IgnoreSwipes { ClipRow(clip) } else SwipeToDelete(clip) { ClipRow(clip) }
+                    if (clip.pinned) ExplainPinOnSwipe { ClipRow(clip) } else SwipeToDelete(clip) { ClipRow(clip) }
                 }
             }
         }
     }
 }
 
-/** Takes sideways swipes on [content] and does nothing, or they would count as a tap and paste it. */
+/**
+ * Answers a sideways swipe on [content], a pinned entry, with how to delete it instead. Without
+ * taking the swipe here, it would count as a tap and paste the entry.
+ */
 @Composable
-internal fun IgnoreSwipes(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.draggable(rememberDraggableState { }, Orientation.Horizontal)) { content() }
+internal fun ExplainPinOnSwipe(content: @Composable () -> Unit) {
+    var swipes by remember { mutableIntStateOf(0) }
+    var showHint by remember { mutableStateOf(false) }
+    LaunchedEffect(swipes) {
+        if (swipes == 0) return@LaunchedEffect
+        showHint = true
+        delay(PIN_HINT_MS)
+        showHint = false
+    }
+    Box(
+        modifier = Modifier.draggable(
+            state = rememberDraggableState { },
+            orientation = Orientation.Horizontal,
+            onDragStarted = { swipes++ },
+        ),
+    ) {
+        content()
+        if (showHint) PinHint(Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun PinHint(modifier: Modifier) {
+    Box(
+        modifier = modifier
+            .padding(horizontal = 6.dp)
+            .background(MaterialTheme.colorScheme.primary, ClipShape)
+            .padding(horizontal = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(PIN_HINT, color = MaterialTheme.colorScheme.onPrimary)
+    }
 }
 
 /** Lets [content] be swiped off to the right to delete [clip]. */
